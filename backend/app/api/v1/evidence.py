@@ -1,0 +1,237 @@
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import List
+from fastapi import APIRouter, Depends, HTTPException, status, Query
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_db, require_permission
+from app.core.rbac import Permission
+from app.models.user import User
+from app.models.evidence import EvidenceItem
+from app.models.channel import CameraChannel
+from app.models.recording import RecordingChunk
+from app.schemas.evidence import (
+    EvidenceIngestRequest,
+    EvidenceResponse,
+    EvidenceProbeResponse,
+    EvidenceHashVerifyResponse,
+)
+from app.schemas.recording import CameraChannelResponse, RecordingChunkResponse
+from app.core.logging import audit_logger
+from app.services.case_service import CaseService
+from app.services.evidence_service import EvidenceService
+from app.services.hash_service import HashService
+
+router = APIRouter()
+
+
+@router.post("/ingest", response_model=EvidenceResponse, status_code=status.HTTP_201_CREATED)
+def ingest_evidence(
+    request: EvidenceIngestRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_INGEST)),
+):
+    """Ingests a raw forensic disk image, hashes it, and identifies vendor file format."""
+    try:
+        return EvidenceService.ingest_evidence(db, request)
+    except PermissionError:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access to the specified evidence path is forbidden.",
+        )
+    except FileNotFoundError:
+        audit_logger.exception(f"Evidence file not found during ingestion: {request.file_path}")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The specified evidence file could not be found or is inaccessible.",
+        )
+    except ValueError as e:
+        audit_logger.warning(f"Validation error during evidence ingestion: {e}")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception:
+        audit_logger.exception(f"Unexpected error ingesting evidence: {request.evidence_number}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="An internal error occurred during evidence ingestion.",
+        )
+
+
+@router.get("/case/{case_id}", response_model=List[EvidenceResponse])
+def list_evidence_by_case(
+    case_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
+):
+    """Lists all evidence items linked to a case."""
+    return db.query(EvidenceItem).filter(EvidenceItem.case_id == case_id).all()
+
+
+@router.get("/{evidence_id}", response_model=EvidenceResponse)
+def get_evidence(
+    evidence_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
+):
+    """Retrieves specific evidence metadata."""
+    evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
+    if not evidence:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
+    return evidence
+
+
+@router.post("/{evidence_id}/verify-hash", response_model=EvidenceHashVerifyResponse)
+def verify_evidence_hash(
+    evidence_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_VERIFY)),
+):
+    """Re-hashes the physical disk image to cryptographically verify evidence integrity."""
+    evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
+    if not evidence:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
+    
+    path = Path(evidence.file_path)
+    if not path.exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence file missing on disk.")
+
+    md5_hash, sha256_hash = HashService.calculate_hashes(path)
+    
+    # Forensic Integrity: Must have an established baseline hash to compare against
+    integrity_ok = bool(
+        evidence.sha256_hash
+        and evidence.sha256_hash.lower() == sha256_hash.lower()
+    )
+
+    evidence.integrity_verified = integrity_ok
+    db.commit()
+
+    # Log verification action in chain-of-custody audit log
+    CaseService.log_audit(
+        db=db,
+        case_id=evidence.case_id,
+        evidence_id=evidence.id,
+        action="VERIFY_HASH",
+        actor=current_user.username,
+        description=(
+            f"Cryptographic hash verification {'PASSED' if integrity_ok else 'FAILED/UNVERIFIED'}. "
+            f"Computed SHA-256: {sha256_hash}. Baseline SHA-256: {evidence.sha256_hash or 'NONE'}."
+        ),
+        metadata_json={
+            "integrity_verified": integrity_ok,
+            "computed_sha256": sha256_hash,
+            "computed_md5": md5_hash,
+            "baseline_sha256": evidence.sha256_hash,
+        },
+    )
+
+    return EvidenceHashVerifyResponse(
+        evidence_id=evidence.id,
+        md5_hash=md5_hash,
+        sha256_hash=sha256_hash,
+        file_size_bytes=path.stat().st_size,
+        integrity_verified=integrity_ok,
+        verification_time=datetime.now(timezone.utc),
+    )
+
+
+@router.post("/{evidence_id}/probe", response_model=EvidenceProbeResponse)
+def probe_evidence(
+    evidence_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
+):
+    """Scans evidence file across all vendor parser plugins."""
+    try:
+        evidence, results = EvidenceService.probe_evidence(db, evidence_id)
+        return EvidenceProbeResponse(
+            evidence_id=evidence.id,
+            file_path=evidence.file_path,
+            detection_results=results,
+            primary_detection=results[0] if results else None,
+        )
+    except ValueError as e:
+        audit_logger.warning(f"Probe validation error for evidence ID {evidence_id}: {e}")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception:
+        audit_logger.exception(f"Failed to probe evidence ID {evidence_id}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to probe evidence file format.",
+        )
+
+
+@router.post("/{evidence_id}/parse")
+def parse_and_extract_evidence(
+    evidence_id: int,
+    carve_deleted: bool = Query(True, description="Attempt deleted video frame carving"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_PARSE)),
+):
+    """Executes parser and carver on the evidence image with full identity binding."""
+    try:
+        return EvidenceService.parse_and_extract(
+            db,
+            evidence_id,
+            carve_deleted=carve_deleted,
+            actor=current_user.username,
+            actor_user_id=current_user.id,
+        )
+    except ValueError as e:
+        audit_logger.warning(f"Parse validation error for evidence ID {evidence_id}: {e}")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception:
+        audit_logger.exception(f"Failed parsing evidence ID {evidence_id}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to extract forensic streams and video chunks from evidence.",
+        )
+
+
+
+@router.get("/{evidence_id}/channels", response_model=List[CameraChannelResponse])
+def get_evidence_channels(
+    evidence_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
+):
+    """Lists camera channels detected on the DVR evidence."""
+    return db.query(CameraChannel).filter(CameraChannel.evidence_id == evidence_id).all()
+
+
+@router.get("/{evidence_id}/recordings", response_model=List[RecordingChunkResponse])
+def get_evidence_recordings(
+    evidence_id: int,
+    channel_id: int = Query(None, description="Filter by specific channel"),
+    include_deleted: bool = Query(True, description="Include recovered deleted chunks"),
+    skip: int = 0,
+    limit: int = 200,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
+):
+    """Lists extracted and carved recording chunks for the evidence."""
+    query = db.query(RecordingChunk).filter(RecordingChunk.evidence_id == evidence_id)
+    if channel_id:
+        query = query.filter(RecordingChunk.channel_id == channel_id)
+    if not include_deleted:
+        query = query.filter(RecordingChunk.is_deleted == False)  # noqa: E712
+    return query.order_by(RecordingChunk.start_time.asc()).offset(skip).limit(limit).all()
+
+
+@router.get("/{evidence_id}/traceability")
+def get_evidence_traceability(
+    evidence_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
+):
+    """
+    Returns the complete, unbroken forensic chain-of-custody lineage graph:
+    Raw Evidence -> SHA-256 -> Vendor Detection -> Parser -> Recording Chunks -> Offsets -> Hashes -> Audit Events
+    """
+    result = EvidenceService.get_evidence_traceability(db, evidence_id)
+    if not result:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Evidence with ID {evidence_id} not found.",
+        )
+    return result
+

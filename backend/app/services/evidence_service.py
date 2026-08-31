@@ -1,0 +1,410 @@
+from pathlib import Path
+from typing import List, Optional, Tuple, Dict, Any, Union
+from sqlalchemy.orm import Session
+
+from app.models.case import Case
+from app.models.evidence import EvidenceItem
+from app.models.channel import CameraChannel
+from app.models.recording import RecordingChunk
+from app.models.audit_log import AuditLog
+from app.schemas.evidence import EvidenceIngestRequest
+from app.schemas.parser import DetectionResult
+
+from app.parsers.registry import registry
+from app.services.hash_service import HashService
+from app.services.case_service import CaseService
+from app.core.config import settings
+from app.core.logging import audit_logger
+
+
+class EvidenceService:
+    """Service managing evidence ingestion, integrity checks, and forensic parsing."""
+
+    @staticmethod
+    def validate_evidence_path(file_path: Union[str, Path]) -> Path:
+        """
+        Validates that the requested evidence path resides within an allowed whitelist directory,
+        preventing directory traversal attacks (e.g. ../../etc/passwd).
+        """
+        target = Path(file_path).resolve()
+        allowed_roots = [d.resolve() for d in settings.ALLOWED_EVIDENCE_DIRS]
+
+        if not any(target == root or target.is_relative_to(root) for root in allowed_roots):
+            audit_logger.warning(
+                f"Path traversal attempt blocked: '{file_path}' (resolved: '{target}') "
+                f"not within approved evidence roots: {allowed_roots}"
+            )
+            raise PermissionError("Access to evidence path outside approved directories is forbidden.")
+
+        return target
+
+    @staticmethod
+    def ingest_evidence(db: Session, request: EvidenceIngestRequest) -> EvidenceItem:
+        """
+        Ingests a raw forensic disk image in read-only mode, computes cryptographic hashes,
+        identifies the proprietary DVR/NVR filesystem, and registers the evidence item.
+        """
+        path = EvidenceService.validate_evidence_path(request.file_path)
+        if not path.exists() or not path.is_file():
+            raise FileNotFoundError(f"Evidence file not found: {path}")
+
+        file_size = path.stat().st_size
+        case = db.query(Case).filter(Case.id == request.case_id).first()
+        if not case:
+            raise ValueError(f"Case with ID {request.case_id} does not exist.")
+
+        # Step 1: Calculate Hashes
+        md5_hash, sha256_hash = None, None
+        if request.calculate_hashes:
+            md5_hash, sha256_hash = HashService.calculate_hashes(path)
+
+        # Step 2: Auto-detect DVR filesystem format
+        detected_vendor = "Unknown"
+        filesystem_type = "Unknown"
+        confidence_score = 0
+        
+        if request.auto_detect_format:
+            with open(path, "rb") as f:
+                parser, detection = registry.identify_best_match(f, file_size)
+                if detection and detection.detected:
+                    detected_vendor = detection.vendor_name
+                    filesystem_type = detection.filesystem_type
+                    confidence_score = detection.confidence_score
+
+        # Step 3: Create Evidence DB Record
+        evidence = EvidenceItem(
+            case_id=case.id,
+            evidence_number=request.evidence_number,
+            file_path=str(path),
+            file_size_bytes=file_size,
+            md5_hash=md5_hash,
+            sha256_hash=sha256_hash,
+            integrity_verified=True if sha256_hash else False,
+            detected_vendor=detected_vendor,
+            filesystem_type=filesystem_type,
+            confidence_score=confidence_score,
+            status="INGESTED",
+            notes=request.notes,
+        )
+        db.add(evidence)
+        db.commit()
+        db.refresh(evidence)
+
+        # Step 4: Audit Log
+        CaseService.log_audit(
+            db=db,
+            case_id=case.id,
+            evidence_id=evidence.id,
+            action="INGEST_EVIDENCE",
+            actor=case.examiner_name,
+            description=(
+                f"Ingested evidence {evidence.evidence_number} ({path.name}, {file_size} bytes). "
+                f"Vendor: {detected_vendor} ({confidence_score}%). SHA-256: {sha256_hash}"
+            ),
+            metadata_json={
+                "md5": md5_hash,
+                "sha256": sha256_hash,
+                "detected_vendor": detected_vendor,
+                "filesystem_type": filesystem_type,
+            }
+        )
+
+        return evidence
+
+    @staticmethod
+    def probe_evidence(db: Session, evidence_id: int) -> Tuple[EvidenceItem, List[DetectionResult]]:
+        """Runs probe across all registered vendor plugins on an existing evidence file."""
+        evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
+        if not evidence:
+            raise ValueError(f"Evidence with ID {evidence_id} not found.")
+
+        path = Path(evidence.file_path)
+        if not path.exists():
+            raise FileNotFoundError(f"Evidence file missing at: {path}")
+
+        file_size = path.stat().st_size
+        with open(path, "rb") as f:
+            results = registry.probe_all(f, file_size)
+
+        if results:
+            best = results[0]
+            evidence.detected_vendor = best.vendor_name
+            evidence.filesystem_type = best.filesystem_type
+            evidence.confidence_score = best.confidence_score
+            db.commit()
+            db.refresh(evidence)
+
+        return evidence, results
+
+    @staticmethod
+    def parse_and_extract(
+        db: Session,
+        evidence_id: int,
+        carve_deleted: bool = True,
+        actor: str = "Forensic Parser Engine",
+        actor_user_id: Optional[int] = None,
+        actor_session_hash: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Executes parser and deep carver on an evidence image with full forensic provenance:
+        1. Audits channel resets (CHANNELS_CLEARED)
+        2. Audits parse initialization (PARSE_STARTED)
+        3. Binds parse-time evidence SHA-256 and parser version to each RecordingChunk
+        4. Audits status transition and completion (STATUS_CHANGE & PARSE_COMPLETED)
+        """
+        evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
+        if not evidence:
+            raise ValueError(f"Evidence item with ID {evidence_id} not found.")
+
+        old_status = evidence.status or "INGESTED"
+        path = Path(evidence.file_path)
+        file_size = path.stat().st_size
+
+        with open(path, "rb") as f:
+            parser, detection = registry.identify_best_match(f, file_size)
+            if not parser:
+                # Fallback to generic carver if vendor format not detected
+                parser = registry.get("Generic H.264/H.265 Raw Stream Carver")
+                if not parser:
+                    raise RuntimeError("No parser or generic carver available.")
+
+            # Gap 7: Audit Bulk Channel Deletion Before Clearing
+            existing_channels_count = (
+                db.query(CameraChannel)
+                .filter(CameraChannel.evidence_id == evidence.id)
+                .count()
+            )
+            if existing_channels_count > 0:
+                CaseService.log_audit(
+                    db=db,
+                    case_id=evidence.case_id,
+                    evidence_id=evidence.id,
+                    action="CHANNELS_CLEARED",
+                    actor=actor,
+                    actor_user_id=actor_user_id,
+                    actor_session_hash=actor_session_hash,
+                    description=f"Cleared {existing_channels_count} existing channels for re-parse of evidence {evidence.evidence_number}.",
+                    metadata_json={
+                        "cleared_channels_count": existing_channels_count,
+                        "evidence_sha256": evidence.sha256_hash,
+                    },
+                )
+                db.query(CameraChannel).filter(CameraChannel.evidence_id == evidence.id).delete()
+                db.commit()
+
+            # Audit PARSE_STARTED
+            CaseService.log_audit(
+                db=db,
+                case_id=evidence.case_id,
+                evidence_id=evidence.id,
+                action="PARSE_STARTED",
+                actor=actor,
+                actor_user_id=actor_user_id,
+                actor_session_hash=actor_session_hash,
+                description=f"Initiated parsing on evidence {evidence.evidence_number} using {parser.info.name} (v{parser.info.version}).",
+                metadata_json={
+                    "parser_name": parser.info.name,
+                    "parser_version": parser.info.version,
+                    "evidence_sha256_at_parse": evidence.sha256_hash,
+                    "carve_deleted_requested": carve_deleted,
+                },
+            )
+
+            # 1. Parse Channels
+            channels = parser.parse_channels(f, file_size)
+            channel_map: Dict[int, CameraChannel] = {}
+
+            for ch_info in channels:
+                ch = CameraChannel(
+                    evidence_id=evidence.id,
+                    channel_number=ch_info.channel_number,
+                    name=ch_info.name,
+                    codec=ch_info.codec,
+                    resolution=ch_info.resolution,
+                    fps=ch_info.fps,
+                )
+                db.add(ch)
+                db.flush()
+                channel_map[ch_info.channel_number] = ch
+
+            # Fallback channel if none parsed
+            if not channel_map:
+                fallback_ch = CameraChannel(
+                    evidence_id=evidence.id,
+                    channel_number=1,
+                    name="Default Channel",
+                    codec="H.264"
+                )
+                db.add(fallback_ch)
+                db.flush()
+                channel_map[1] = fallback_ch
+
+            # 2. Extract Active Recordings (Gap 1: Binds evidence hash at parse time)
+            f.seek(0)
+            active_count = 0
+            for chunk in parser.extract_recordings(f, file_size):
+                ch_obj = channel_map.get(chunk.channel_number, channel_map[min(channel_map.keys())])
+                rec = RecordingChunk(
+                    evidence_id=evidence.id,
+                    channel_id=ch_obj.id,
+                    start_time=chunk.start_time,
+                    end_time=chunk.end_time,
+                    duration_seconds=chunk.duration_seconds,
+                    byte_offset=chunk.byte_offset,
+                    size_bytes=chunk.size_bytes,
+                    sector_start=chunk.sector_start,
+                    sector_count=chunk.sector_count,
+                    is_deleted=False,
+                    carve_method=chunk.carve_method,
+                    codec=chunk.codec,
+                    source_parser_name=parser.info.name,
+                    source_evidence_sha256_at_parse_time=evidence.sha256_hash,
+                )
+                db.add(rec)
+                active_count += 1
+
+            # 3. Carve Deleted Footage if requested (Gap 1)
+            carved_count = 0
+            if carve_deleted:
+                f.seek(0)
+                for chunk in parser.carve_deleted(f, file_size):
+                    ch_obj = channel_map.get(chunk.channel_number, channel_map[min(channel_map.keys())])
+                    rec = RecordingChunk(
+                        evidence_id=evidence.id,
+                        channel_id=ch_obj.id,
+                        start_time=chunk.start_time,
+                        end_time=chunk.end_time,
+                        duration_seconds=chunk.duration_seconds,
+                        byte_offset=chunk.byte_offset,
+                        size_bytes=chunk.size_bytes,
+                        sector_start=chunk.sector_start,
+                        sector_count=chunk.sector_count,
+                        is_deleted=True,
+                        carve_method=chunk.carve_method,
+                        codec=chunk.codec,
+                        source_parser_name=parser.info.name,
+                        source_evidence_sha256_at_parse_time=evidence.sha256_hash,
+                    )
+                    db.add(rec)
+                    carved_count += 1
+
+            evidence.status = "PARSED"
+            db.commit()
+            db.refresh(evidence)
+
+        # Gap 3: Audit evidence status transition
+        if old_status != "PARSED":
+            CaseService.log_evidence_status_transition(
+                db=db,
+                evidence=evidence,
+                old_status=old_status,
+                new_status="PARSED",
+                actor=actor,
+                actor_user_id=actor_user_id,
+                reason=f"Parsed {active_count} active clips and {carved_count} carved segments using {parser.info.name}.",
+            )
+
+        # Audit PARSE_COMPLETED
+        CaseService.log_audit(
+            db=db,
+            case_id=evidence.case_id,
+            evidence_id=evidence.id,
+            action="PARSE_COMPLETED",
+            actor=actor,
+            actor_user_id=actor_user_id,
+            actor_session_hash=actor_session_hash,
+            description=(
+                f"Completed parsing evidence {evidence.evidence_number} with {parser.info.name}. "
+                f"Found {len(channels)} channels, {active_count} active recordings, "
+                f"{carved_count} carved deleted segments."
+            ),
+            metadata_json={
+                "parser_name": parser.info.name,
+                "parser_version": parser.info.version,
+                "channels_count": len(channels),
+                "active_recordings": active_count,
+                "carved_recordings": carved_count,
+                "evidence_sha256_at_parse": evidence.sha256_hash,
+            }
+        )
+
+        return {
+            "evidence_id": evidence.id,
+            "parser_used": parser.info.name,
+            "channels_found": len(channels),
+            "active_recordings": active_count,
+            "active_recordings_extracted": active_count,
+            "carved_deleted_recordings": carved_count,
+            "carved_recordings_extracted": carved_count,
+            "status": "COMPLETED",
+        }
+
+
+    @staticmethod
+    def get_evidence_traceability(db: Session, evidence_id: int) -> Optional[Dict[str, Any]]:
+        """
+        Builds a complete, unbroken forensic chain-of-custody lineage graph:
+        Evidence Image -> SHA-256 -> Vendor Detection -> Parser -> Recording Chunks -> Timestamps -> Audit Events
+        """
+        evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
+        if not evidence:
+            return None
+
+        recordings = db.query(RecordingChunk).filter(RecordingChunk.evidence_id == evidence_id).all()
+        channels = db.query(CameraChannel).filter(CameraChannel.evidence_id == evidence_id).all()
+        audit_events = (
+            db.query(AuditLog)
+            .filter(AuditLog.evidence_id == evidence_id)
+            .order_by(AuditLog.sequence_number.asc())
+            .all()
+        )
+
+        return {
+            "evidence_id": evidence.id,
+            "evidence_number": evidence.evidence_number,
+            "file_path": evidence.file_path,
+            "file_size_bytes": evidence.file_size_bytes,
+            "sha256_hash": evidence.sha256_hash,
+            "md5_hash": evidence.md5_hash,
+            "integrity_verified": evidence.integrity_verified,
+            "detected_vendor": evidence.detected_vendor,
+            "filesystem_type": evidence.filesystem_type,
+            "confidence_score": evidence.confidence_score,
+            "status": evidence.status,
+            "channels": [
+                {"id": ch.id, "channel_number": ch.channel_number, "name": ch.name, "codec": ch.codec}
+                for ch in channels
+            ],
+            "recordings_count": len(recordings),
+            "recordings": [
+                {
+                    "id": r.id,
+                    "channel_id": r.channel_id,
+                    "start_time": r.start_time.isoformat(),
+                    "end_time": r.end_time.isoformat(),
+                    "duration_seconds": r.duration_seconds,
+                    "byte_offset": r.byte_offset,
+                    "size_bytes": r.size_bytes,
+                    "sector_start": r.sector_start,
+                    "sector_count": r.sector_count,
+                    "is_deleted": r.is_deleted,
+                    "carve_method": r.carve_method,
+                    "codec": r.codec,
+                    "parser_name": r.parser_name,
+                    "source_evidence_sha256": r.source_evidence_sha256,
+                }
+                for r in recordings
+            ],
+            "audit_chain": [
+                {
+                    "sequence_number": a.sequence_number,
+                    "action": a.action,
+                    "actor": a.actor,
+                    "timestamp": a.timestamp.isoformat(),
+                    "record_hash": a.record_hash,
+                    "signature": a.signature,
+                }
+                for a in audit_events
+            ],
+            "lineage_complete": bool(evidence.sha256_hash and len(audit_events) > 0),
+        }

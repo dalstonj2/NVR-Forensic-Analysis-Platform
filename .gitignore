@@ -1,0 +1,25 @@
+# Virtual Environments
+.venv/
+env/
+venv/
+
+# Python Cache & Bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# SQLite & Temp DB
+data/*.db-journal
+*.log
+
+# Environment Secrets & Cryptographic Keys
+.env
+.env.*
+*.env
+*.pem
+*.key
+*.secret
+
+# macOS
+.DS_Store

@@ -1,0 +1,300 @@
+from datetime import datetime, timezone
+from typing import List, Optional, Dict, Any
+from sqlalchemy.orm import Session
+from app.models.case import Case
+from app.models.audit_log import AuditLog
+from app.schemas.case import CaseCreate, CaseUpdate, CustodyTransferRequest
+from app.core.logging import audit_logger
+
+
+class CaseService:
+    """Service handling Case lifecycle and immutable audit logs."""
+
+    @staticmethod
+    def create_case(db: Session, case_in: CaseCreate) -> Case:
+        """Creates a new forensic case and records the initial audit log."""
+        case = Case(
+            case_number=case_in.case_number,
+            title=case_in.title,
+            examiner_name=case_in.examiner_name,
+            description=case_in.description,
+        )
+        db.add(case)
+        db.commit()
+        db.refresh(case)
+
+        # Record chain of custody log
+        CaseService.log_audit(
+            db=db,
+            case_id=case.id,
+            action="CREATE_CASE",
+            actor=case.examiner_name,
+            description=f"Case {case.case_number} initialized by {case.examiner_name}."
+        )
+
+        audit_logger.info(f"Created forensic case: {case.case_number} (ID: {case.id})")
+        return case
+
+    @staticmethod
+    def get_case(db: Session, case_id: int) -> Optional[Case]:
+        return db.query(Case).filter(Case.id == case_id).first()
+
+    @staticmethod
+    def get_case_by_number(db: Session, case_number: str) -> Optional[Case]:
+        return db.query(Case).filter(Case.case_number == case_number).first()
+
+    @staticmethod
+    def list_cases(db: Session, skip: int = 0, limit: int = 100) -> List[Case]:
+        return db.query(Case).offset(skip).limit(limit).all()
+
+    @staticmethod
+    def update_case(db: Session, case_id: int, case_in: CaseUpdate) -> Optional[Case]:
+        case = db.query(Case).filter(Case.id == case_id).first()
+        if not case:
+            return None
+        
+        update_data = case_in.model_dump(exclude_unset=True)
+        for field, value in update_data.items():
+            setattr(case, field, value)
+        
+        db.commit()
+        db.refresh(case)
+
+        CaseService.log_audit(
+            db=db,
+            case_id=case.id,
+            action="UPDATE_CASE",
+            actor=case.examiner_name,
+            description=f"Case {case.case_number} metadata updated: {list(update_data.keys())}"
+        )
+        return case
+
+    @staticmethod
+    def transfer_custody(db: Session, case_id: int, transfer_in: CustodyTransferRequest) -> Optional[Case]:
+        """
+        Transfers case custody to a new examiner, preserving original case creation metadata
+        while logging an immutable TRANSFER_CUSTODY event in the chain of custody.
+        """
+        case = db.query(Case).filter(Case.id == case_id).first()
+        if not case:
+            return None
+
+        previous_examiner = case.examiner_name
+        actor = transfer_in.transferred_by or previous_examiner
+
+        CaseService.log_audit(
+            db=db,
+            case_id=case.id,
+            action="TRANSFER_CUSTODY",
+            actor=actor,
+            description=(
+                f"Custody of case {case.case_number} transferred from '{previous_examiner}' "
+                f"to '{transfer_in.new_examiner_name}'. Reason: {transfer_in.reason}"
+            ),
+            metadata_json={
+                "previous_examiner": previous_examiner,
+                "new_examiner": transfer_in.new_examiner_name,
+                "reason": transfer_in.reason,
+                "transferred_by": actor,
+            },
+        )
+        return case
+
+    @staticmethod
+    def log_audit(
+        db: Session,
+        case_id: int,
+        action: str,
+        actor: str,
+        description: str,
+        evidence_id: Optional[int] = None,
+        metadata_json: Optional[Dict[str, Any]] = None,
+        step_index: int = 0,
+        actor_user_id: Optional[int] = None,
+        actor_session_hash: Optional[str] = None,
+    ) -> AuditLog:
+        """Appends an immutable, tamper-evident audit log entry with Merkle hash chaining and authenticated identity."""
+        from app.core.security import (
+            compute_audit_record_hash,
+            sign_audit_record,
+            compute_metadata_hmac,
+        )
+
+        # Retrieve latest log for this case to link the cryptographic chain
+        last_log = (
+            db.query(AuditLog)
+            .filter(AuditLog.case_id == case_id)
+            .order_by(AuditLog.sequence_number.desc())
+            .first()
+        )
+        
+        sequence_number = (last_log.sequence_number + 1) if last_log else 1
+        previous_log_hash = last_log.record_hash if last_log else None
+        
+        # If step_index not explicitly provided, allocate monotonic step index for (evidence_id, action)
+        if step_index == 0 and evidence_id is not None:
+            existing_count = (
+                db.query(AuditLog)
+                .filter(AuditLog.evidence_id == evidence_id)
+                .count()
+            )
+            step_index = existing_count + 1
+        elif step_index == 0:
+            step_index = sequence_number
+        
+        now = datetime.now(timezone.utc)
+        timestamp_iso = now.isoformat()
+
+        # Generate HMAC seal for metadata JSON
+        metadata_seal = compute_metadata_hmac(metadata_json) if metadata_json else None
+
+        # Compute payload hash and HMAC signature
+        record_hash = compute_audit_record_hash(
+            prev_entry_hash=previous_log_hash,
+            case_id=case_id,
+            evidence_id=evidence_id,
+            action=action,
+            actor=actor,
+            timestamp_iso=timestamp_iso,
+            description=description,
+            metadata_json=metadata_json,
+            sequence_number=sequence_number,
+            step_index=step_index,
+            actor_user_id=actor_user_id,
+            actor_session_hash=actor_session_hash,
+        )
+        row_hmac = sign_audit_record(record_hash)
+
+        log_entry = AuditLog(
+            case_id=case_id,
+            evidence_id=evidence_id,
+            sequence_number=sequence_number,
+            step_index=step_index,
+            action=action,
+            actor=actor,
+            actor_user_id=actor_user_id,
+            actor_session_hash=actor_session_hash,
+            timestamp=now,
+            description=description,
+            metadata_json=metadata_json,
+            metadata_hmac=metadata_seal,
+            previous_log_hash=previous_log_hash,
+            record_hash=record_hash,
+            row_hmac=row_hmac,
+        )
+        db.add(log_entry)
+        db.commit()
+        db.refresh(log_entry)
+        return log_entry
+
+    @staticmethod
+    def log_evidence_status_transition(
+        db: Session,
+        evidence: Any,
+        old_status: str,
+        new_status: str,
+        actor: str = "System",
+        actor_user_id: Optional[int] = None,
+        reason: Optional[str] = None,
+    ) -> AuditLog:
+        """Gap 3: Logs every meaningful evidence-state transition to prevent silent status mutations."""
+        description = f"Evidence {evidence.evidence_number} status transitioned: '{old_status}' -> '{new_status}'."
+        if reason:
+            description += f" Reason: {reason}"
+
+        return CaseService.log_audit(
+            db=db,
+            case_id=evidence.case_id,
+            evidence_id=evidence.id,
+            action="STATUS_CHANGE",
+            actor=actor,
+            actor_user_id=actor_user_id,
+            description=description,
+            metadata_json={
+                "previous_status": old_status,
+                "new_status": new_status,
+                "reason": reason,
+                "evidence_sha256": evidence.sha256_hash,
+            },
+        )
+
+
+    @staticmethod
+    def verify_case_audit_chain(db: Session, case_id: int) -> Dict[str, Any]:
+        """
+        Traverses the full audit trail for a case from genesis to head,
+        verifying cryptographic hash linkage and HMAC signatures.
+        """
+        from app.core.security import (
+            compute_audit_record_hash,
+            sign_audit_record,
+            verify_metadata_hmac,
+        )
+
+        logs = (
+            db.query(AuditLog)
+            .filter(AuditLog.case_id == case_id)
+            .order_by(AuditLog.sequence_number.asc())
+            .all()
+        )
+
+        if not logs:
+            return {
+                "case_id": case_id,
+                "chain_valid": True,
+                "verified_entries": 0,
+                "message": "Empty audit log (genesis).",
+            }
+
+        expected_prev_hash: Optional[str] = None
+
+        for idx, entry in enumerate(logs):
+            # 1. Verify sequence number continuity
+            expected_seq = idx + 1
+            if entry.sequence_number != expected_seq:
+                return {
+                    "case_id": case_id,
+                    "chain_valid": False,
+                    "tampered_entry_id": entry.id,
+                    "error": f"Sequence number mismatch: expected {expected_seq}, found {entry.sequence_number}",
+                }
+
+            # 2. Verify prior hash link
+            if entry.prev_entry_hash != expected_prev_hash:
+                return {
+                    "case_id": case_id,
+                    "chain_valid": False,
+                    "tampered_entry_id": entry.id,
+                    "error": f"Hash chain broken at entry {entry.id} (sequence {entry.sequence_number}).",
+                }
+
+            # 3. Verify metadata HMAC if metadata exists
+            if entry.metadata_json and not verify_metadata_hmac(entry.metadata_json, entry.metadata_hmac):
+                return {
+                    "case_id": case_id,
+                    "chain_valid": False,
+                    "tampered_entry_id": entry.id,
+                    "error": f"Metadata tampering detected in audit entry {entry.id}.",
+                }
+
+            # 4. Verify HMAC signature
+            expected_sig = sign_audit_record(entry.record_hash)
+            if entry.signature != expected_sig:
+                return {
+                    "case_id": case_id,
+                    "chain_valid": False,
+                    "tampered_entry_id": entry.id,
+                    "error": f"Invalid cryptographic signature on audit entry {entry.id}.",
+                }
+
+            # Update link for next entry
+            expected_prev_hash = entry.record_hash
+
+        return {
+            "case_id": case_id,
+            "chain_valid": True,
+            "verified_entries": len(logs),
+            "head_hash": logs[-1].record_hash,
+            "message": f"Successfully verified {len(logs)} audit entries. Chain of custody is intact.",
+        }
+

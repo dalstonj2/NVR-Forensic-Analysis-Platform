@@ -1,0 +1,433 @@
+/**
+ * Multi-Vendor DVR/NVR Forensic Analysis Tool
+ * Views Stylesheet: Custom Styles for all 13 Forensic Workspace Screens
+ */
+
+/* ------------------------------------------------------------- */
+/* 1. CASE DASHBOARD                                             */
+/* ------------------------------------------------------------- */
+.dashboard-bento-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 20px;
+  margin-bottom: 24px;
+}
+
+.dashboard-left-col {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.dashboard-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.activity-feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.activity-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bg-panel-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-size: 12px;
+}
+
+.activity-icon-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.activity-icon-badge.info {
+  background: var(--accent-violet-subtle);
+  color: var(--accent-violet);
+}
+.activity-icon-badge.success {
+  background: var(--accent-emerald-subtle);
+  color: var(--accent-emerald);
+}
+.activity-icon-badge.warning {
+  background: var(--accent-amber-subtle);
+  color: var(--accent-amber);
+}
+
+.activity-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.activity-title {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.activity-meta {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* ------------------------------------------------------------- */
+/* 2. CREATE CASE & CHECKLIST                                    */
+/* ------------------------------------------------------------- */
+.create-case-layout {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 24px;
+  align-items: start;
+}
+
+.checklist-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.checklist-step:last-child {
+  border-bottom: none;
+}
+
+.step-number-circle {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bg-input);
+  border: 1px solid var(--border-default);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.checklist-step.completed .step-number-circle {
+  background: var(--accent-emerald);
+  border-color: var(--accent-emerald);
+  color: #fff;
+}
+.checklist-step.active .step-number-circle {
+  background: var(--accent-violet);
+  border-color: var(--accent-violet);
+  color: #fff;
+  box-shadow: 0 0 10px rgba(124, 58, 237, 0.4);
+}
+
+.step-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.step-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.step-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* ------------------------------------------------------------- */
+/* 4. EVIDENCE DETAIL & ARTIFACT TREE                            */
+/* ------------------------------------------------------------- */
+.evidence-detail-header-card {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 18px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+.meta-spec-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.meta-spec-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.meta-spec-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.derived-tree-container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.tree-node {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: var(--bg-panel-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  margin-left: 20px;
+  position: relative;
+}
+.tree-node::before {
+  content: '';
+  position: absolute;
+  left: -14px;
+  top: 50%;
+  width: 12px;
+  height: 1px;
+  background: var(--border-default);
+}
+
+.tree-root {
+  margin-left: 0;
+  background: var(--bg-panel);
+  border-color: var(--border-default);
+  font-weight: 600;
+}
+.tree-root::before {
+  display: none;
+}
+
+/* ------------------------------------------------------------- */
+/* 5. HASH VERIFICATION SCREEN                                   */
+/* ------------------------------------------------------------- */
+.hash-comparison-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-bottom: 24px;
+}
+
+.hash-result-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.hash-big-badge {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  border-radius: var(--radius-md);
+  margin-bottom: 20px;
+}
+.hash-big-badge.verified {
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: var(--accent-emerald);
+}
+.hash-big-badge.mismatch {
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: var(--accent-crimson);
+}
+
+.hash-val-display {
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  word-break: break-all;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* ------------------------------------------------------------- */
+/* 7. PARSER RESULTS & HEX VIEWER                                */
+/* ------------------------------------------------------------- */
+.parser-console-box {
+  background: #06070a;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: #a0aec0;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.log-line-info {
+  color: #60a5fa;
+}
+.log-line-success {
+  color: #34d399;
+}
+.log-line-warning {
+  color: #fbbf24;
+}
+.log-line-hex {
+  color: #c084fc;
+}
+
+/* ------------------------------------------------------------- */
+/* 10. RECOVERY & SECTOR CARVER                                  */
+/* ------------------------------------------------------------- */
+.sector-map-preview {
+  height: 24px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  display: flex;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.sector-block-segment {
+  height: 100%;
+}
+.sector-block-segment.allocated {
+  background: #3b82f6;
+  width: 65%;
+}
+.sector-block-segment.unallocated {
+  background: #1e2230;
+  width: 25%;
+}
+.sector-block-segment.carved {
+  background: #f59e0b;
+  width: 10%;
+}
+
+/* ------------------------------------------------------------- */
+/* 11. ASSISTED AI EVENT REVIEW CARDS                            */
+/* ------------------------------------------------------------- */
+.ai-events-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 18px;
+}
+
+.ai-event-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: all var(--transition-fast);
+}
+.ai-event-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+}
+
+.ai-thumbnail-mock {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #08090d;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.ai-bounding-box {
+  position: absolute;
+  border: 2px dashed var(--accent-cyan);
+  background: rgba(6, 182, 212, 0.12);
+  border-radius: 2px;
+}
+.bounding-label {
+  position: absolute;
+  top: -18px;
+  left: 0;
+  background: var(--accent-cyan);
+  color: #000;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+}
+
+.ai-card-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+
+.ai-card-footer {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-topbar);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* ------------------------------------------------------------- */
+/* 13. REPORT DOWNLOAD & CHECKLIST                               */
+/* ------------------------------------------------------------- */
+.report-generator-layout {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.section-checklist-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.checklist-checkbox-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--bg-panel-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+.checklist-checkbox-item input[type="checkbox"] {
+  accent-color: var(--accent-violet);
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
