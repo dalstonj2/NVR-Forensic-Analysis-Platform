@@ -99,6 +99,7 @@ def setup_test_db():
 
     yield
 
+    test_engine.dispose()
     if TEST_DB_PATH.exists():
         TEST_DB_PATH.unlink()
 

@@ -27,9 +27,12 @@ def record_custody_event(
     evidence_id: int,
     action: str,
     actor: str,
+    description: Optional[str] = None,
     reason: Optional[str] = None,
     metadata: Optional[Dict[str, Any]] = None,
+    metadata_json: Optional[Dict[str, Any]] = None,
     actor_user_id: Optional[int] = None,
+    actor_session_hash: Optional[str] = None,
 ) -> AuditLog:
     """
     Records a chain-of-custody event into the immutable Merkle-chained audit log.
@@ -40,16 +43,21 @@ def record_custody_event(
         evidence_id: ID of the specific evidence item.
         action: Custody action code (e.g. 'ACQUIRED', 'HASHED', 'PRESERVED').
         actor: Identity of the examiner or system service performing the action.
+        description: Optional explicit description (defaults to CUSTODY_ACTIONS mapping).
         reason: Optional rationale or context for this custody event.
-        metadata: Optional dictionary of forensic metadata to bind to the log.
+        metadata: Optional dictionary of forensic metadata.
+        metadata_json: Optional alias for metadata dictionary.
         actor_user_id: Optional ID of the authenticated user.
+        actor_session_hash: Optional session hash of the user.
         
     Returns:
         The newly committed AuditLog instance.
     """
-    description = CUSTODY_ACTIONS.get(action, action)
+    event_description = description or CUSTODY_ACTIONS.get(action.upper(), CUSTODY_ACTIONS.get(action, action))
     if reason:
-        description = f"{description} — {reason}"
+        event_description = f"{event_description} — {reason}"
+
+    event_metadata = metadata_json if metadata_json is not None else (metadata or {})
 
     return CaseService.log_audit(
         db=db,
@@ -58,8 +66,9 @@ def record_custody_event(
         action=action,
         actor=actor,
         actor_user_id=actor_user_id,
-        description=description,
-        metadata_json=metadata or {},
+        description=event_description,
+        metadata_json=event_metadata,
+        actor_session_hash=actor_session_hash,
     )
 
 
@@ -83,7 +92,11 @@ def get_custody_chain(db: Session, evidence_id: int) -> List[Dict[str, Any]]:
 
     return [
         {
+            "id": e.id,
+            "case_id": e.case_id,
+            "evidence_id": e.evidence_id,
             "sequence": e.sequence_number,
+            "sequence_number": e.sequence_number,
             "step_index": e.step_index,
             "action": e.action,
             "actor": e.actor,
@@ -92,8 +105,12 @@ def get_custody_chain(db: Session, evidence_id: int) -> List[Dict[str, Any]]:
             "description": e.description,
             "record_hash": e.record_hash,
             "previous_hash": e.previous_log_hash,
+            "previous_log_hash": e.previous_log_hash,
             "row_hmac": e.row_hmac,
+            "metadata_hmac": e.metadata_hmac,
             "metadata": e.metadata_json or {},
+            "metadata_json": e.metadata_json or {},
         }
         for e in events
     ]
+

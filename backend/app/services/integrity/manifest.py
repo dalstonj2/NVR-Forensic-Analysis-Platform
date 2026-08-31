@@ -9,23 +9,43 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Union
 from app.services.integrity.hashing import calculate_both, verify_hash
 
+PathLike = Union[str, Path]
+
+
+def _utc_now_iso() -> str:
+    """Return the current UTC time in ISO-8601 format."""
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _coerce_iso_datetime(value: Optional[Union[str, datetime]]) -> str:
+    """Convert optional datetime-like input into an ISO-8601 timestamp."""
+    if value is None:
+        return _utc_now_iso()
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value.isoformat()
+    return str(value)
+
 
 def generate_manifest(
-    evidence_id: str,
-    file_path: Union[str, Path],
-    acquired_at: Optional[datetime] = None,
+    evidence_id: Union[int, str],
+    file_path: PathLike,
+    acquired_at: Optional[Union[str, datetime]] = None,
     source: Optional[str] = None,
     examiner: Optional[str] = None,
+    status: str = "PRESERVED",
 ) -> Dict[str, Any]:
     """
     Generates a cryptographic evidence manifest dictionary.
     
     Args:
-        evidence_id: Unique evidence identifier (e.g. 'EVD-001').
+        evidence_id: Unique evidence identifier (e.g. 'EVD-001' or integer ID).
         file_path: Path to the target evidence file on disk.
-        acquired_at: Optional datetime of physical acquisition (defaults to now UTC).
+        acquired_at: Optional datetime or ISO string of physical acquisition.
         source: Acquisition origin/location description.
         examiner: Name or ID of the investigating forensic examiner.
+        status: Preservation status string (default 'PRESERVED').
         
     Returns:
         Dictionary containing file metadata, timestamps, and hashes.
@@ -39,25 +59,25 @@ def generate_manifest(
 
     md5_hash, sha256_hash = calculate_both(path)
     file_size = path.stat().st_size
-    now_utc = datetime.now(timezone.utc)
+    now_iso = _utc_now_iso()
 
     return {
-        "evidence_id": evidence_id,
+        "evidence_id": str(evidence_id),
         "filename": path.name,
         "file_path": str(path),
         "size_bytes": file_size,
         "sha256": sha256_hash,
         "md5": md5_hash,
-        "acquired_at": (acquired_at or now_utc).isoformat(),
-        "manifest_generated_at": now_utc.isoformat(),
+        "acquired_at": _coerce_iso_datetime(acquired_at) if acquired_at else now_iso,
+        "manifest_generated_at": now_iso,
         "source": source or "Unknown",
-        "examiner": examiner or "Unknown",
-        "status": "PRESERVED",
+        "examiner": examiner or "System",
+        "status": status,
         "is_read_only": True,
     }
 
 
-def save_manifest(manifest: Dict[str, Any], output_path: Union[str, Path]) -> str:
+def save_manifest(manifest: Dict[str, Any], output_path: PathLike) -> str:
     """
     Serializes and saves a manifest dictionary as a JSON file.
     
@@ -75,7 +95,7 @@ def save_manifest(manifest: Dict[str, Any], output_path: Union[str, Path]) -> st
     return str(out_path)
 
 
-def load_manifest(manifest_path: Union[str, Path]) -> Dict[str, Any]:
+def load_manifest(manifest_path: PathLike) -> Dict[str, Any]:
     """
     Loads and parses an evidence manifest JSON file from disk.
     
@@ -94,12 +114,15 @@ def load_manifest(manifest_path: Union[str, Path]) -> Dict[str, Any]:
         raise FileNotFoundError(f"Manifest file not found: {manifest_path}")
 
     with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+        data = json.load(f)
+    if not isinstance(data, dict):
+        raise ValueError("Evidence manifest must contain a JSON object.")
+    return data
 
 
 def verify_manifest(
-    manifest_path: Union[str, Path],
-    evidence_file_path: Optional[Union[str, Path]] = None,
+    manifest_path: PathLike,
+    evidence_file_path: Optional[PathLike] = None,
 ) -> bool:
     """
     Re-hashes the underlying evidence file and verifies its SHA-256 against
@@ -115,12 +138,13 @@ def verify_manifest(
     """
     try:
         manifest = load_manifest(manifest_path)
-    except (FileNotFoundError, json.JSONDecodeError, OSError):
+    except (FileNotFoundError, json.JSONDecodeError, ValueError, OSError):
         return False
 
     expected_sha256 = manifest.get("sha256")
     target_path = evidence_file_path or manifest.get("file_path")
-    if not target_path:
+    if not target_path or not expected_sha256:
         return False
 
     return verify_hash(target_path, expected_sha256)
+

@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Optional
 from sqlalchemy import Column, Integer, String, BigInteger, DateTime, ForeignKey, Boolean, Float
 from sqlalchemy.orm import relationship
 from app.core.database import Base

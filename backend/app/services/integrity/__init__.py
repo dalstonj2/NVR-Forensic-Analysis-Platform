@@ -4,6 +4,7 @@ Provides cryptographic streaming hashing, manifest generation/verification,
 and tamper-evident Merkle chain-of-custody tracking.
 """
 from app.services.integrity.hashing import (
+    CHUNK_SIZE,
     calculate_sha256,
     calculate_md5,
     calculate_both,
@@ -24,6 +25,7 @@ from app.services.integrity.custody import (
 
 __all__ = [
     # Hashing
+    "CHUNK_SIZE",
     "calculate_sha256",
     "calculate_md5",
     "calculate_both",
@@ -39,3 +41,4 @@ __all__ = [
     "record_custody_event",
     "get_custody_chain",
 ]
+
