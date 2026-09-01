@@ -1,3 +1,7 @@
+import os
+import shutil
+import stat
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional, Tuple, Dict, Any, Union
 from sqlalchemy.orm import Session
@@ -109,6 +113,151 @@ class EvidenceService:
             }
         )
 
+        return evidence
+
+    @staticmethod
+    def create_processing_copy(
+        db: Session,
+        evidence_id: int,
+        actor: str = "Forensic Examiner",
+        actor_user_id: Optional[int] = None,
+        actor_session_hash: Optional[str] = None,
+    ) -> EvidenceItem:
+        """Preserves the original and creates a verified, separate processing copy."""
+        evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
+        if not evidence:
+            raise ValueError(f"Evidence item with ID {evidence_id} not found.")
+
+        if evidence.status == "PRESERVED":
+            if evidence.processing_copy_path and Path(evidence.processing_copy_path).is_file():
+                return evidence
+            raise FileNotFoundError("The recorded processing copy for this evidence is missing.")
+
+        source_path = EvidenceService.validate_evidence_path(evidence.file_path)
+        if not source_path.is_file():
+            raise FileNotFoundError(f"Evidence file not found: {source_path}")
+
+        destination_dir = (settings.DATA_DIR / "processing_copies").resolve()
+        destination_dir.mkdir(parents=True, exist_ok=True)
+        destination_path = destination_dir / f"{evidence.id}_{source_path.name}"
+        if destination_path.resolve() == source_path:
+            raise ValueError("Processing copy destination must differ from the original evidence file.")
+        if destination_path.exists():
+            raise FileExistsError("A processing copy already exists for this evidence.")
+
+        source_sha256 = evidence.sha256_hash
+        try:
+            with open(source_path, "rb") as source, open(destination_path, "xb") as destination:
+                shutil.copyfileobj(source, destination, length=settings.HASH_CHUNK_SIZE)
+                destination.flush()
+                os.fsync(destination.fileno())
+
+            _, copied_sha256 = HashService.calculate_hashes(destination_path)
+            if source_sha256:
+                if copied_sha256.lower() != source_sha256.lower():
+                    raise ValueError("Processing copy does not match the stored evidence hash.")
+            else:
+                _, source_sha256 = HashService.calculate_hashes(source_path)
+                if copied_sha256.lower() != source_sha256.lower():
+                    raise ValueError("Processing copy does not match the original evidence file.")
+
+            original_mode = source_path.stat().st_mode
+            read_only_mode = original_mode & ~(
+                stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH
+            )
+            os.chmod(source_path, read_only_mode)
+        except Exception:
+            try:
+                destination_path.unlink(missing_ok=True)
+            except OSError:
+                audit_logger.exception("Failed to clean up a partial processing copy.")
+            raise
+
+        old_status = evidence.status or "INGESTED"
+        evidence.processing_copy_path = str(destination_path)
+        evidence.is_read_only = True
+        evidence.status = "PRESERVED"
+        evidence.preserved_at = datetime.now(timezone.utc)
+
+        CaseService.log_evidence_status_transition(
+            db=db,
+            evidence=evidence,
+            old_status=old_status,
+            new_status="PRESERVED",
+            actor=actor,
+            actor_user_id=actor_user_id,
+            reason="Created and verified a separate processing copy.",
+        )
+        CaseService.log_audit(
+            db=db,
+            case_id=evidence.case_id,
+            evidence_id=evidence.id,
+            action="PROCESSING_COPY_CREATED",
+            actor=actor,
+            actor_user_id=actor_user_id,
+            actor_session_hash=actor_session_hash,
+            description=(
+                f"Created verified processing copy for evidence {evidence.evidence_number}."
+            ),
+            metadata_json={
+                "original_path": str(source_path),
+                "processing_copy_path": str(destination_path),
+                "processing_copy_sha256": copied_sha256,
+                "evidence_sha256": source_sha256,
+                "original_marked_read_only": True,
+            },
+        )
+        db.refresh(evidence)
+        return evidence
+
+    @staticmethod
+    def deregister_evidence(
+        db: Session,
+        evidence_id: int,
+        reason: str,
+        actor: str = "Forensic Examiner",
+        actor_user_id: Optional[int] = None,
+        actor_session_hash: Optional[str] = None,
+    ) -> EvidenceItem:
+        """Logically deregisters evidence without modifying its row or files."""
+        evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
+        if not evidence:
+            raise ValueError(f"Evidence item with ID {evidence_id} not found.")
+
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("Deregistration reason must not be blank.")
+
+        if evidence.status == "DEREGISTERED":
+            raise ValueError(f"Evidence item with ID {evidence_id} is already deregistered.")
+
+        normalized_reason = reason.strip()
+        previous_status = evidence.status or "INGESTED"
+        original_path = evidence.file_path
+
+        evidence.status = "DEREGISTERED"
+        evidence.deregistered_at = datetime.now(timezone.utc)
+        evidence.deregistration_reason = normalized_reason
+
+        CaseService.log_audit(
+            db=db,
+            case_id=evidence.case_id,
+            evidence_id=evidence.id,
+            action="DEREGISTER",
+            actor=actor,
+            actor_user_id=actor_user_id,
+            actor_session_hash=actor_session_hash,
+            description=(
+                f"Deregistered evidence {evidence.evidence_number} from active analysis."
+            ),
+            metadata_json={
+                "evidence_id": evidence.id,
+                "previous_status": previous_status,
+                "deregistration_reason": normalized_reason,
+                "original_evidence_path": original_path,
+                "actor": actor,
+            },
+        )
+        db.refresh(evidence)
         return evidence
 
     @staticmethod

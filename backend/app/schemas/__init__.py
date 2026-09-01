@@ -4,6 +4,7 @@ from app.schemas.case import CaseBase, CaseCreate, CaseUpdate, CaseResponse
 from app.schemas.evidence import (
     EvidenceBase,
     EvidenceIngestRequest,
+    EvidenceDeregistrationRequest,
     EvidenceHashVerifyResponse,
     EvidenceResponse,
     EvidenceProbeResponse,
@@ -24,6 +25,7 @@ __all__ = [
     "CaseResponse",
     "EvidenceBase",
     "EvidenceIngestRequest",
+    "EvidenceDeregistrationRequest",
     "EvidenceHashVerifyResponse",
     "EvidenceResponse",
     "EvidenceProbeResponse",

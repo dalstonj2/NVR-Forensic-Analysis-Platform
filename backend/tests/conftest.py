@@ -1,4 +1,5 @@
 import os
+import tempfile
 import pytest
 from pathlib import Path
 from sqlalchemy import create_engine, event, text
@@ -11,7 +12,7 @@ from app.core.rbac import UserRole
 from app.models.user import User
 from app.main import app
 
-TEST_DB_PATH = Path("/tmp/test_forensics.db")
+TEST_DB_PATH = Path(tempfile.gettempdir()) / "test_forensics.db"
 TEST_DATABASE_URL = f"sqlite:///{TEST_DB_PATH}"
 
 test_engine = create_engine(TEST_DATABASE_URL, connect_args={"check_same_thread": False})
@@ -99,8 +100,14 @@ def setup_test_db():
 
     yield
 
-    if TEST_DB_PATH.exists():
-        TEST_DB_PATH.unlink()
+    try:
+        test_engine.dispose()
+    finally:
+        if TEST_DB_PATH.exists():
+            try:
+                TEST_DB_PATH.unlink()
+            except PermissionError:
+                pass
 
 
 @pytest.fixture

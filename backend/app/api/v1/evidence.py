@@ -12,6 +12,7 @@ from app.models.channel import CameraChannel
 from app.models.recording import RecordingChunk
 from app.schemas.evidence import (
     EvidenceIngestRequest,
+    EvidenceDeregistrationRequest,
     EvidenceResponse,
     EvidenceProbeResponse,
     EvidenceHashVerifyResponse,
@@ -77,6 +78,84 @@ def get_evidence(
     if not evidence:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
     return evidence
+
+
+@router.post("/{evidence_id}/preserve", response_model=EvidenceResponse)
+def preserve_evidence(
+    evidence_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_PRESERVE)),
+):
+    """Creates a verified processing copy and preserves the original evidence."""
+    try:
+        return EvidenceService.create_processing_copy(
+            db=db,
+            evidence_id=evidence_id,
+            actor=current_user.username,
+            actor_user_id=current_user.id,
+        )
+    except FileNotFoundError:
+        audit_logger.warning(f"Preservation source or copy missing for evidence ID {evidence_id}")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The evidence file or processing copy could not be found.",
+        )
+    except FileExistsError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A processing copy already exists for this evidence.",
+        )
+    except PermissionError:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access to the specified evidence path is forbidden.",
+        )
+    except ValueError as e:
+        audit_logger.warning(f"Preservation validation error for evidence ID {evidence_id}: {e}")
+        if "not found" in str(e).lower():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Evidence item not found.",
+            )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception:
+        audit_logger.exception(f"Failed to preserve evidence ID {evidence_id}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to preserve evidence.",
+        )
+
+
+@router.delete("/{evidence_id}", response_model=EvidenceResponse)
+def deregister_evidence(
+    evidence_id: int,
+    request: EvidenceDeregistrationRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_DEREGISTER)),
+):
+    """Deregisters evidence logically without deleting its record or files."""
+    try:
+        return EvidenceService.deregister_evidence(
+            db=db,
+            evidence_id=evidence_id,
+            reason=request.reason,
+            actor=current_user.username,
+            actor_user_id=current_user.id,
+        )
+    except ValueError as e:
+        audit_logger.warning(f"Deregistration validation error for evidence ID {evidence_id}: {e}")
+        if "not found" in str(e).lower():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Evidence item not found.",
+            )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception:
+        audit_logger.exception(f"Failed to deregister evidence ID {evidence_id}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to deregister evidence.",
+        )
 
 
 @router.post("/{evidence_id}/verify-hash", response_model=EvidenceHashVerifyResponse)
