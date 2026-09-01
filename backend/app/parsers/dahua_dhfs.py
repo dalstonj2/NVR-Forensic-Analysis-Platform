@@ -20,11 +20,7 @@ def decode_dahua_timestamp(raw_val: int) -> datetime:
       - bits 6-11  (6 bits): Minute (0-59)
       - bits 0-5   (6 bits): Second (0-59)
     """
-    # Check if standard UNIX timestamp (between 2000 and 2040)
-    if 946684800 <= raw_val <= 2208988800:
-        return datetime.fromtimestamp(raw_val, tz=timezone.utc)
-    
-    # Try Dahua packed bitfields
+    # 1. Try Dahua packed bitfields first
     year = ((raw_val >> 26) & 0x3F) + 2000
     month = (raw_val >> 22) & 0x0F
     day = (raw_val >> 17) & 0x1F
@@ -34,6 +30,10 @@ def decode_dahua_timestamp(raw_val: int) -> datetime:
 
     if 2000 <= year <= 2050 and 1 <= month <= 12 and 1 <= day <= 31 and hour < 24 and minute < 60 and second < 60:
         return datetime(year, month, day, hour, minute, second, tzinfo=timezone.utc)
+    
+    # 2. Check if standard UNIX timestamp (between 2000 and 2040)
+    if 946684800 <= raw_val <= 2208988800:
+        return datetime.fromtimestamp(raw_val, tz=timezone.utc)
     
     # Fallback to current time if corrupted
     return datetime.now(timezone.utc)

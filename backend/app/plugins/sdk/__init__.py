@@ -1,6 +1,7 @@
 """
 DVR/NVR Forensic SDK Public Interface
-Exportable components for developing and registering Phase 2 vendor parser plugins.
+Exportable components for developing and registering Phase 2 vendor parser plugins,
+high-speed parallel carving, audio demuxing, and fragmented stream reassembly.
 """
 from app.plugins.sdk.base import (
     BaseDVRParser,
@@ -30,6 +31,27 @@ from app.plugins.sdk.recovery import (
     H265_START_CODE_4BYTE,
     scan_for_deleted_sectors,
 )
+from app.plugins.sdk.parallel_carver import (
+    ParallelCarver,
+    CarveStats,
+)
+from app.plugins.sdk.reassembly import (
+    FragmentDescriptor,
+    ReassembledStream,
+    correlate_and_sort_fragments,
+    reassemble_fragments_to_chunks,
+)
+from app.plugins.sdk.triage import (
+    QuickTriageCarver,
+)
+from app.plugins.sdk.audio_demuxer import (
+    InterleavedAudioDemuxer,
+    AudioPacket,
+)
+from app.plugins.sdk.bitstream_repair import (
+    repair_orphan_h264_stream,
+    has_h264_sps_pps,
+)
 
 __all__ = [
     # Base Abstractions & Registry
@@ -56,4 +78,16 @@ __all__ = [
     "H264_START_CODE_3BYTE",
     "H265_START_CODE_4BYTE",
     "scan_for_deleted_sectors",
+    # Phase 2 Parallel Carver & Reassembly
+    "ParallelCarver",
+    "CarveStats",
+    "FragmentDescriptor",
+    "ReassembledStream",
+    "correlate_and_sort_fragments",
+    "reassemble_fragments_to_chunks",
+    "QuickTriageCarver",
+    "InterleavedAudioDemuxer",
+    "AudioPacket",
+    "repair_orphan_h264_stream",
+    "has_h264_sps_pps",
 ]
