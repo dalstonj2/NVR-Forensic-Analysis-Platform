@@ -22,6 +22,8 @@ class Permission(str, Enum):
     EVIDENCE_READ = "evidence:read"
     EVIDENCE_VERIFY = "evidence:verify"
     EVIDENCE_PARSE = "evidence:parse"
+    EVIDENCE_PRESERVE = "evidence:preserve"
+    EVIDENCE_DEREGISTER = "evidence:deregister"
     AUDIT_READ = "audit:read"
 
 
@@ -37,6 +39,8 @@ ROLE_PERMISSIONS: Dict[UserRole, Set[Permission]] = {
         Permission.EVIDENCE_READ,
         Permission.EVIDENCE_VERIFY,
         Permission.EVIDENCE_PARSE,
+        Permission.EVIDENCE_PRESERVE,
+        Permission.EVIDENCE_DEREGISTER,
         Permission.AUDIT_READ,
     },
     UserRole.EXAMINER: {
@@ -48,6 +52,7 @@ ROLE_PERMISSIONS: Dict[UserRole, Set[Permission]] = {
         Permission.EVIDENCE_READ,
         Permission.EVIDENCE_VERIFY,
         Permission.EVIDENCE_PARSE,
+        Permission.EVIDENCE_PRESERVE,
         Permission.AUDIT_READ,
     },
     UserRole.REVIEWER: {

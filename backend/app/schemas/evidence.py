@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional, List
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.schemas.parser import DetectionResult
 
 
@@ -14,6 +14,18 @@ class EvidenceIngestRequest(EvidenceBase):
     case_id: int
     calculate_hashes: bool = True
     auto_detect_format: bool = True
+
+
+class EvidenceDeregistrationRequest(BaseModel):
+    reason: str = Field(..., min_length=1, max_length=2000)
+
+    @field_validator("reason")
+    @classmethod
+    def validate_reason(cls, value: str) -> str:
+        trimmed = value.strip()
+        if not trimmed:
+            raise ValueError("Deregistration reason must not be blank.")
+        return trimmed
 
 
 class EvidenceHashVerifyResponse(BaseModel):
@@ -37,6 +49,12 @@ class EvidenceResponse(EvidenceBase):
     confidence_score: int
     status: str
     ingested_at: datetime
+    processing_copy_path: Optional[str] = None
+    manifest_path: Optional[str] = None
+    is_read_only: bool
+    preserved_at: Optional[datetime] = None
+    deregistered_at: Optional[datetime] = None
+    deregistration_reason: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 

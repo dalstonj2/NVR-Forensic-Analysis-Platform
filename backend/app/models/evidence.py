@@ -30,6 +30,14 @@ class EvidenceItem(Base):
     notes = Column(EncryptedText, nullable=True)
     ingested_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
+    # Evidence Preservation Lifecycle
+    processing_copy_path = Column(String(512), nullable=True)
+    manifest_path = Column(String(512), nullable=True)
+    is_read_only = Column(Boolean, default=False, nullable=False)
+    preserved_at = Column(DateTime(timezone=True), nullable=True)
+    deregistered_at = Column(DateTime(timezone=True), nullable=True)
+    deregistration_reason = Column(EncryptedText, nullable=True)
+
     # Relationships
     case = relationship("Case", back_populates="evidence_items")
     channels = relationship("CameraChannel", back_populates="evidence", cascade="all, delete-orphan")

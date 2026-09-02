@@ -13,6 +13,7 @@ CUSTODY_ACTIONS: Dict[str, str] = {
     "ACQUIRED": "Evidence acquired from source",
     "HASHED": "Cryptographic hash (SHA-256) calculated",
     "PRESERVED": "Original marked read-only; processing copy created",
+    "PROCESSING_COPY_CREATED": "Verified processing copy created from original evidence",
     "PROCESSING_START": "Analysis processing started on copy",
     "VERIFIED": "Hash re-verified — integrity confirmed",
     "TRANSFERRED": "Custody transferred to another examiner",

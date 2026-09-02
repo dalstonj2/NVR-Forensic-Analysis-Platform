@@ -28,3 +28,6 @@ data/*.db-journal
 
 # macOS
 .DS_Store
+
+# Local SQLite databases
+*.db
