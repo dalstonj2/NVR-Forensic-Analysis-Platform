@@ -1,83 +1,70 @@
 /* ==========================================================================
    🍎 macOS PRO STUDIO FORENSIC WORKSTATION THEME (SAMPLE TEST)
-   Scoped strictly under `body.theme-macos-pro` for 100% safe, non-destructive
-   switching and instant rollback to the classic interface.
+   Scoped strictly under `body.theme-macos-pro`
+   Provides authentic Apple Pro glassmorphism, traffic lights, and fluid motion
+   while preserving 100% of grid alignment and functional layouts.
    ========================================================================== */
 
 /* -------------------------------------------------------------------------- */
-/* 1. ROOT VARIABLES & RETINA TYPOGRAPHY                                      */
+/* 1. ROOT DESIGN SYSTEM VARIABLES                                            */
 /* -------------------------------------------------------------------------- */
 body.theme-macos-pro {
-  --macos-bg: #0b0d12;
-  --macos-bg-gradient: radial-gradient(circle at 50% 0%, #161b26 0%, #090a0f 100%);
-  --macos-glass-panel: rgba(18, 22, 31, 0.72);
-  --macos-glass-header: rgba(15, 18, 26, 0.85);
-  --macos-glass-input: rgba(10, 13, 18, 0.65);
-  
-  --macos-border: rgba(255, 255, 255, 0.08);
-  --macos-border-hover: rgba(10, 132, 255, 0.4);
-  --macos-border-subtle: rgba(255, 255, 255, 0.04);
-  
-  --macos-text-main: #f5f5f7;
-  --macos-text-muted: #86868b;
-  --macos-text-faint: #52525a;
-  
-  --macos-accent-blue: #0a84ff;
-  --macos-accent-mint: #30d158;
-  --macos-accent-purple: #bf5af2;
-  --macos-accent-orange: #ff9f0a;
-  --macos-accent-red: #ff453a;
-  --macos-accent-cyan: #64d2ff;
-  
-  --macos-shadow: 0 12px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  --macos-shadow-card: 0 8px 24px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --macos-blur: blur(28px) saturate(190%);
-  --macos-radius-window: 14px;
-  --macos-radius-card: 10px;
-  --macos-radius-pill: 20px;
-  --macos-spring: 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  --bg-app: #0c0f16 !important;
+  --bg-app-rgb: 12, 15, 22 !important;
+  --bg-frame: rgba(16, 20, 30, 0.82) !important;
+  --bg-card: rgba(22, 28, 42, 0.72) !important;
+  --bg-card-hover: rgba(30, 38, 56, 0.85) !important;
+  --bg-pill: rgba(0, 0, 0, 0.45) !important;
+  --bg-input: rgba(10, 14, 22, 0.75) !important;
 
-  background: var(--macos-bg-gradient) !important;
-  color: var(--macos-text-main) !important;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "Inter", sans-serif !important;
+  --border-card: rgba(255, 255, 255, 0.09) !important;
+  --border-card-hover: rgba(10, 132, 255, 0.45) !important;
+  --border-pill: rgba(255, 255, 255, 0.12) !important;
+
+  --text-main: #f5f5f7 !important;
+  --text-muted: #8e8e93 !important;
+  --text-faint: #545458 !important;
+
+  --accent-purple: #bf5af2 !important;
+  --accent-cyan: #0a84ff !important;
+  --accent-emerald: #30d158 !important;
+  --accent-crimson: #ff453a !important;
+  --accent-amber: #ff9f0a !important;
+
+  --font-main: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "Inter", sans-serif !important;
+  --font-mono: "SF Mono", "JetBrains Mono", "Menlo", monospace !important;
+
+  --shadow-workstation: 0 16px 48px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  --radius-window: 14px !important;
+  --radius-card: 10px !important;
+  --radius-pill: 20px !important;
+
+  background: radial-gradient(circle at 50% 0%, #1a2233 0%, #090b10 100%) !important;
+  color: var(--text-main) !important;
+  font-family: var(--font-main) !important;
   -webkit-font-smoothing: antialiased;
 }
 
 /* -------------------------------------------------------------------------- */
-/* 2. WINDOW FRAME & TRAFFIC LIGHT CHROME                                     */
+/* 2. WINDOW FRAME & TRAFFIC LIGHT HEADER                                     */
 /* -------------------------------------------------------------------------- */
-body.theme-macos-pro #workstation-app {
-  padding: 16px;
-  min-height: 100vh;
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-}
-
 body.theme-macos-pro .workstation-frame {
-  max-width: 1440px;
-  width: 100%;
-  background: var(--macos-glass-header) !important;
-  backdrop-filter: var(--macos-blur) !important;
-  -webkit-backdrop-filter: var(--macos-blur) !important;
-  border: 1px solid var(--macos-border) !important;
-  border-radius: var(--macos-radius-window) !important;
-  box-shadow: var(--macos-shadow) !important;
-  overflow: hidden;
-  position: relative;
-  transition: all var(--macos-spring);
+  backdrop-filter: blur(28px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+  border: 1px solid var(--border-card) !important;
+  border-radius: var(--radius-window) !important;
+  box-shadow: var(--shadow-workstation) !important;
 }
 
-/* macOS Window Titlebar Header */
 body.theme-macos-pro .workstation-top-nav {
-  background: rgba(12, 15, 22, 0.88) !important;
-  backdrop-filter: var(--macos-blur) !important;
-  border-bottom: 1px solid var(--macos-border) !important;
-  padding: 10px 16px !important;
+  background: rgba(14, 18, 28, 0.9) !important;
+  backdrop-filter: blur(24px) !important;
+  border-bottom: 1px solid var(--border-card) !important;
+  padding: 8px 14px !important;
   display: flex !important;
   align-items: center !important;
-  justify-content: space-between !important;
-  height: 52px;
+  gap: 12px !important;
 }
 
 /* Traffic Lights Window Controls */
@@ -89,14 +76,15 @@ body.theme-macos-pro .macos-traffic-lights {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin-right: 14px;
+  padding-left: 2px;
+  padding-right: 8px;
 }
 
 body.theme-macos-pro .traffic-dot {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2), 0 1px 2px rgba(0, 0, 0, 0.4);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 1px 2px rgba(0, 0, 0, 0.4);
   cursor: pointer;
   transition: filter 0.15s ease;
 }
@@ -111,40 +99,41 @@ body.theme-macos-pro .traffic-dot:hover { filter: brightness(1.15); }
 /* -------------------------------------------------------------------------- */
 body.theme-macos-pro .nav-pills-cluster {
   background: rgba(0, 0, 0, 0.4) !important;
-  border: 1px solid var(--macos-border) !important;
-  border-radius: var(--macos-radius-pill) !important;
+  border: 1px solid var(--border-card) !important;
+  border-radius: var(--radius-pill) !important;
   padding: 3px !important;
   gap: 2px !important;
+  overflow-x: auto;
 }
 
 body.theme-macos-pro .nav-pill-btn {
   border-radius: 16px !important;
-  padding: 5px 13px !important;
-  font-size: 11.5px !important;
+  padding: 4px 11px !important;
+  font-size: 11px !important;
   font-weight: 500 !important;
-  color: var(--macos-text-muted) !important;
-  transition: all var(--macos-spring) !important;
+  color: var(--text-muted) !important;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
   border: none !important;
   background: transparent !important;
+  white-space: nowrap;
 }
 
 body.theme-macos-pro .nav-pill-btn:hover {
-  color: var(--macos-text-main) !important;
-  background: rgba(255, 255, 255, 0.05) !important;
+  color: var(--text-main) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
 }
 
 body.theme-macos-pro .nav-pill-btn.active {
-  background: var(--macos-accent-blue) !important;
+  background: #0a84ff !important;
   color: #ffffff !important;
   font-weight: 600 !important;
-  box-shadow: 0 2px 8px rgba(10, 132, 255, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+  box-shadow: 0 2px 8px rgba(10, 132, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
 }
 
 /* -------------------------------------------------------------------------- */
-/* 4. FLUID VIEW SWITCHING & GPU TRANSITIONS                                  */
+/* 4. FLUID VIEW SWITCHING & TRANSITIONS                                      */
 /* -------------------------------------------------------------------------- */
 body.theme-macos-pro .view-panel {
-  padding: 18px !important;
   opacity: 0;
   transform: translateY(6px) scale(0.995);
   transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
@@ -156,79 +145,46 @@ body.theme-macos-pro .view-panel.active-panel {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 5. FROSTED GLASS ACRYLIC CARDS (BENTO REFINEMENT)                          */
+/* 5. FROSTED GLASS CARDS & FORM INPUTS                                       */
 /* -------------------------------------------------------------------------- */
 body.theme-macos-pro .bento-box,
 body.theme-macos-pro .orb-visual-card,
 body.theme-macos-pro .operation-central-box,
 body.theme-macos-pro .metric-status-card,
 body.theme-macos-pro .evidence-upload-card,
-body.theme-macos-pro .evidence-list-card {
-  background: var(--macos-glass-panel) !important;
-  backdrop-filter: var(--macos-blur) !important;
-  -webkit-backdrop-filter: var(--macos-blur) !important;
-  border: 1px solid var(--macos-border) !important;
-  border-radius: var(--macos-radius-card) !important;
-  box-shadow: var(--macos-shadow-card) !important;
-  transition: transform var(--macos-spring), border-color var(--macos-spring) !important;
+body.theme-macos-pro .evidence-list-card,
+body.theme-macos-pro .channel-feed-card {
+  background: var(--bg-card) !important;
+  backdrop-filter: blur(24px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+  border: 1px solid var(--border-card) !important;
+  border-radius: var(--radius-card) !important;
+  box-shadow: var(--shadow-card) !important;
+  transition: transform 0.2s ease, border-color 0.2s ease !important;
 }
 
-body.theme-macos-pro .bento-box:hover,
-body.theme-macos-pro .evidence-upload-card:hover,
-body.theme-macos-pro .evidence-list-card:hover {
-  border-color: rgba(255, 255, 255, 0.15) !important;
-  transform: translateY(-1px);
-}
-
-/* Inputs & Form Elements */
 body.theme-macos-pro .custom-input-field,
-body.theme-macos-pro .evidence-form-input,
-body.theme-macos-pro select.custom-input-field {
-  background: var(--macos-glass-input) !important;
-  border: 1px solid var(--macos-border) !important;
+body.theme-macos-pro .evidence-form-input {
+  background: var(--bg-input) !important;
+  border: 1px solid var(--border-card) !important;
   border-radius: 6px !important;
-  color: var(--macos-text-main) !important;
-  font-size: 12px !important;
-  transition: all 0.15s ease !important;
+  color: var(--text-main) !important;
+  font-family: var(--font-main) !important;
 }
 
 body.theme-macos-pro .custom-input-field:focus,
 body.theme-macos-pro .evidence-form-input:focus {
-  border-color: var(--macos-accent-blue) !important;
+  border-color: #0a84ff !important;
   box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.35) !important;
   outline: none !important;
 }
 
-/* -------------------------------------------------------------------------- */
-/* 6. APPLE PRO SEGMENTED CONTROLS & TOGGLES                                  */
-/* -------------------------------------------------------------------------- */
-body.theme-macos-pro .orb-toggle-segmented {
-  background: rgba(0, 0, 0, 0.4) !important;
-  border: 1px solid var(--macos-border) !important;
-  border-radius: 8px !important;
-  padding: 3px !important;
-}
-
-body.theme-macos-pro .orb-toggle-btn {
-  border-radius: 6px !important;
-  font-size: 11px !important;
-  font-weight: 500 !important;
-  color: var(--macos-text-muted) !important;
-  transition: all var(--macos-spring) !important;
-}
-
-body.theme-macos-pro .orb-toggle-btn.active {
-  background: rgba(255, 255, 255, 0.14) !important;
-  color: #ffffff !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
-}
-
-/* Action Pill Buttons */
+/* Primary Action Buttons */
 body.theme-macos-pro .primary-action-pill-btn,
 body.theme-macos-pro .btn-upload-submit {
   background: linear-gradient(180deg, #0a84ff 0%, #0066cc 100%) !important;
   border: 1px solid rgba(255, 255, 255, 0.2) !important;
-  border-radius: 8px !important;
+  border-radius: 7px !important;
   box-shadow: 0 4px 12px rgba(10, 132, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
   color: #ffffff !important;
   font-weight: 600 !important;
@@ -247,40 +203,16 @@ body.theme-macos-pro .btn-upload-submit:active {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 7. HIGH-VISIBILITY SHA-256 INTEGRITY BOX (SF MONO PROOF)                   */
-/* -------------------------------------------------------------------------- */
-body.theme-macos-pro .sha256-integrity-box {
-  background: rgba(10, 132, 255, 0.06) !important;
-  border: 1px solid rgba(10, 132, 255, 0.25) !important;
-  border-radius: 8px !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-body.theme-macos-pro .sha256-hash-value {
-  font-family: "SF Mono", "JetBrains Mono", "Menlo", monospace !important;
-  color: var(--macos-accent-cyan) !important;
-  background: rgba(0, 0, 0, 0.45) !important;
-  border: 1px solid rgba(100, 210, 255, 0.2) !important;
-  border-radius: 6px !important;
-}
-
-body.theme-macos-pro .hash-readout-bar {
-  background: rgba(0, 0, 0, 0.45) !important;
-  border: 1px solid var(--macos-border) !important;
-  border-radius: 6px !important;
-}
-
-/* -------------------------------------------------------------------------- */
-/* 8. MACOS LIVE THEME SWITCHER SELECTOR                                      */
+/* 6. LIVE THEME SWITCHER CAPSULE                                             */
 /* -------------------------------------------------------------------------- */
 .macos-theme-switcher-pill {
   display: flex;
   align-items: center;
-  gap: 6px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 16px;
-  padding: 3px 10px;
+  padding: 3px 8px;
   font-size: 11px;
   color: #ffffff;
 }
@@ -289,7 +221,7 @@ body.theme-macos-pro .hash-readout-bar {
   background: transparent;
   border: none;
   color: #ffffff;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   outline: none;
