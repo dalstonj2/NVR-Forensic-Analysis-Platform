@@ -1666,8 +1666,12 @@
       const activeInput = document.getElementById('input-active-case');
       if (activeInput) activeInput.value = `${caseNum} — ${title}`;
       
+      if (window.EvidenceManager) {
+        window.EvidenceManager.setCase(1);
+      }
+      
       alert(`✅ Forensic Case Initialized: ${caseNum}\n\nTitle: ${title}\nAudit Trail & Chain of Custody ledger opened.`);
-      switchTab('dashboard');
+      switchTab('evidence');
     };
 
     window.promptIngestEvidence = function() {
@@ -1676,9 +1680,11 @@
       
       const targetInput = document.getElementById('input-target-disk');
       if (targetInput) targetInput.value = path;
+      const pathInput = document.getElementById('input-evidence-path');
+      if (pathInput) pathInput.value = path;
       
       alert(`🛡️ Write-Blocked Handle Registered: ${path}\n\nStatus: Read-Only (MS_RDONLY / O_RDONLY)\nReady for Superblock Probe and Multi-Core Stream Carving.`);
-      switchTab('dashboard');
+      switchTab('evidence');
     };
 
     window.downloadSection63PDF = async function() {
