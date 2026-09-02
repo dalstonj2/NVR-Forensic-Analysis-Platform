@@ -8,6 +8,15 @@ class CaseBase(BaseModel):
     title: str
     examiner_name: str
     description: Optional[str] = None
+    
+    # Statutory Indian Criminal Justice Fields (BSA 2023 / BNSS 2023)
+    fir_number: Optional[str] = None
+    police_station: Optional[str] = None
+    district_state: Optional[str] = None
+    court_name: Optional[str] = None
+    seizure_panchnama_no: Optional[str] = None
+    investigating_officer_name: Optional[str] = None
+    investigating_officer_badge: Optional[str] = None
 
 
 class CaseCreate(CaseBase):
@@ -15,9 +24,16 @@ class CaseCreate(CaseBase):
 
 
 class CaseUpdate(BaseModel):
-    """Update non-custodial metadata only (title, description). Examiner is immutable."""
+    """Update non-custodial metadata only. Examiner is immutable."""
     title: Optional[str] = None
     description: Optional[str] = None
+    fir_number: Optional[str] = None
+    police_station: Optional[str] = None
+    district_state: Optional[str] = None
+    court_name: Optional[str] = None
+    seizure_panchnama_no: Optional[str] = None
+    investigating_officer_name: Optional[str] = None
+    investigating_officer_badge: Optional[str] = None
 
 
 class CustodyTransferRequest(BaseModel):

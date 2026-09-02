@@ -18,6 +18,13 @@ class CaseService:
             title=case_in.title,
             examiner_name=case_in.examiner_name,
             description=case_in.description,
+            fir_number=case_in.fir_number,
+            police_station=case_in.police_station,
+            district_state=case_in.district_state,
+            court_name=case_in.court_name,
+            seizure_panchnama_no=case_in.seizure_panchnama_no,
+            investigating_officer_name=case_in.investigating_officer_name,
+            investigating_officer_badge=case_in.investigating_officer_badge,
         )
         db.add(case)
         db.commit()

@@ -126,3 +126,20 @@ def verify_audit_log_chain(
             detail=f"Case with ID {case_id} not found.",
         )
     return CaseService.verify_case_audit_chain(db, case_id)
+
+
+@router.get("/{case_id}/export/case-uco")
+def export_case_to_uco_ontology(
+    case_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.CASE_READ)),
+):
+    """
+    Exports the case, evidence observables, cryptographic hashes, and custody chain
+    into the international NIST CASE / UCO (Unified Cyber Ontology) JSON-LD standard.
+    """
+    from app.services.export_service import CaseUCOExportService
+    try:
+        return CaseUCOExportService.export_case(db, case_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))

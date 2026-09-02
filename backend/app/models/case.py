@@ -14,6 +14,16 @@ class Case(Base):
     title = Column(String(255), nullable=False)
     examiner_name = Column(String(128), nullable=False)
     description = Column(EncryptedText, nullable=True)
+    
+    # Statutory Indian Criminal Justice Fields (BSA 2023 / BNSS 2023)
+    fir_number = Column(String(100), nullable=True, index=True)
+    police_station = Column(String(200), nullable=True)
+    district_state = Column(String(200), nullable=True)
+    court_name = Column(String(255), nullable=True)
+    seizure_panchnama_no = Column(String(100), nullable=True)
+    investigating_officer_name = Column(String(200), nullable=True)
+    investigating_officer_badge = Column(String(100), nullable=True)
+
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
