@@ -733,6 +733,7 @@
       box-shadow: var(--shadow-workstation);
     }
   </style>
+  <link rel="stylesheet" href="css/evidence.css" />
 </head>
 <body>
 
@@ -1129,24 +1130,105 @@
       </section>
 
       <!-- ====================================================================
-           3. VIEW: EVIDENCE INGESTION
+           3. VIEW: EVIDENCE MANAGEMENT (MEMBER 1 - PHASE 1)
            ==================================================================== -->
       <section class="view-panel" id="view-evidence">
-        <div class="bento-box">
-          <div class="box-header">
-            <div>
-              <span class="box-title">Physical Media & Bitstream Image Ingestion</span>
-              <span class="box-subtitle">Direct hardware write-blocker ingestion with kernel-enforced O_RDONLY</span>
+        <div class="evidence-management-container">
+          
+          <!-- TASK 1: EVIDENCE UPLOAD PANEL -->
+          <div class="evidence-upload-card">
+            <div class="evidence-card-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Add Forensic Evidence</span>
             </div>
-            <span class="badge-pill badge-emerald">WRITE-BLOCKER ACTIVE</span>
+
+            <!-- Drag & Drop Zone -->
+            <div class="evidence-dropzone" id="evidence-dropzone">
+              <input type="file" id="evidence-file-input" style="display:none;" />
+              <div class="dropzone-icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              </div>
+              <div class="dropzone-title">Drag & Drop Forensic Evidence</div>
+              <div class="dropzone-subtitle">Supported: Disk Image (.raw, .dd, .img, .e01), DVR Export or Raw Binary</div>
+              <button type="button" class="dropzone-file-btn" onclick="document.getElementById('evidence-file-input').click()">
+                Select Local File
+              </button>
+            </div>
+
+            <!-- Ingestion Form -->
+            <form id="form-evidence-upload" style="display:flex; flex-direction:column; gap:12px;">
+              <div class="evidence-form-group">
+                <label class="evidence-form-label">Case ID / Reference Number</label>
+                <input type="number" id="input-evidence-case-id" class="evidence-form-input" value="1" required />
+              </div>
+
+              <div class="evidence-form-group">
+                <label class="evidence-form-label">Evidence Number <span style="color:var(--accent-crimson);">*</span></label>
+                <input type="text" id="input-evidence-number" class="evidence-form-input" placeholder="e.g. EVD-001" required />
+              </div>
+
+              <div class="evidence-form-group">
+                <label class="evidence-form-label">Evidence File Path / Mount Point <span style="color:var(--accent-crimson);">*</span></label>
+                <input type="text" id="input-evidence-path" class="evidence-form-input mono-cell" placeholder="/evidence_mount/read_only/target_disk.raw" required />
+              </div>
+
+              <div class="evidence-form-group">
+                <label class="evidence-form-label">Examiner Intake Notes</label>
+                <textarea id="input-evidence-notes" class="evidence-form-input evidence-form-textarea" placeholder="Physical drive condition, hardware write-blocker serial, seized location..."></textarea>
+              </div>
+
+              <button type="submit" id="btn-submit-evidence" class="btn-upload-submit">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <span>UPLOAD EVIDENCE</span>
+              </button>
+            </form>
           </div>
 
-          <div style="padding:32px 20px; text-align:center; color:var(--text-muted); background:var(--bg-input); border-radius:var(--radius-md); border:1px dashed var(--border-card);">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="margin-bottom:8px; opacity:0.5;"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/></svg>
-            <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Evidence Media Ingested</div>
-            <div style="font-size:11.5px; max-width:420px; margin:0 auto 12px auto;">Mount a hardware write-blocked SATA/NVMe drive or point to a raw bitstream image file (<code>.dd</code>, <code>.raw</code>, <code>.img</code>).</div>
-            <button class="pill-action-tag" style="background:var(--accent-purple); color:#fff; border:none; padding:6px 16px;" onclick="promptIngestEvidence()">Register Bitstream Image</button>
+          <!-- RIGHT COLUMN: EVIDENCE LIST & DETAIL PANELS -->
+          <div style="display:flex; flex-direction:column; gap:16px;">
+            
+            <!-- TASK 2: EVIDENCE LIST PANEL -->
+            <div class="evidence-list-card">
+              <div class="box-header">
+                <div>
+                  <span class="box-title">Ingested Evidence Repository</span>
+                  <span class="box-subtitle">Verified bitstream images and master physical drive handles</span>
+                </div>
+                <button class="dropzone-file-btn" style="font-size:11px;" onclick="EvidenceManager.loadCaseEvidence(EvidenceManager.activeCaseId)">
+                  🔄 Refresh List
+                </button>
+              </div>
+
+              <div class="evidence-table-wrap">
+                <table class="evidence-data-table">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Evidence #</th>
+                      <th>File Size</th>
+                      <th>SHA-256 (Baseline)</th>
+                      <th>Status</th>
+                      <th>Ingested At</th>
+                    </tr>
+                  </thead>
+                  <tbody id="evidence-table-body">
+                    <!-- Populated dynamically by evidence.js -->
+                  </tbody>
+                </table>
+              </div>
+
+              <div id="evidence-empty-state" class="evidence-empty-box">
+                No forensic evidence items registered for this case. Use the upload panel to ingest raw disk images.
+              </div>
+            </div>
+
+            <!-- TASK 3 & 4: EVIDENCE DETAIL & SHA-256 INTEGRITY PANEL -->
+            <div id="evidence-detail-container" class="evidence-detail-card" style="display:none;">
+              <!-- Populated dynamically when clicking a table row -->
+            </div>
+
           </div>
+
         </div>
       </section>
 
@@ -1708,6 +1790,9 @@
       document.getElementById('btn-mode-deepcarve').classList.toggle('active', mode.includes('Deep Sector'));
     }
   </script>
+
+  <!-- MEMBER 1: EVIDENCE MANAGEMENT MODULE SCRIPT -->
+  <script type="module" src="js/evidence.js"></script>
 
 </body>
 </html>
