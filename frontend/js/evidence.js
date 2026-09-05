@@ -332,6 +332,7 @@ export const EvidenceManager = {
     this.loadCases();
     this.loadAuditLogs();
     this.loadDashboard();
+    this.syncReportsView();
   },
 
   async deleteCase(caseId, caseNumber) {
@@ -1228,6 +1229,92 @@ export const EvidenceManager = {
       toast.style.transform = "translateY(10px)";
       setTimeout(() => toast.remove(), 300);
     }, 3500);
+  },
+
+  syncReportsView() {
+    const caseSelect = document.getElementById("report-select-case");
+    if (caseSelect && this.casesList) {
+      const opts = this.casesList.map(c => `
+        <option value="${c.id}" ${c.id === this.activeCaseId ? "selected" : ""}>
+          ${c.case_number} — ${c.title || "Forensic Investigation"}
+        </option>
+      `).join("");
+      caseSelect.innerHTML = `<option value="">-- Select Active Forensic Case --</option>` + opts;
+      if (this.activeCaseId) {
+        caseSelect.value = this.activeCaseId;
+      }
+    }
+
+    const activeCase = this.casesList.find(c => c.id === this.activeCaseId);
+    const examinerInput = document.getElementById("report-examiner-name");
+    const agencyInput = document.getElementById("report-examiner-agency");
+    const firInput = document.getElementById("report-seizure-memo");
+    const stationInput = document.getElementById("report-police-station");
+
+    if (examinerInput && activeCase) examinerInput.value = activeCase.examiner_name || "Lead Forensic Examiner";
+    if (agencyInput && activeCase) agencyInput.value = activeCase.police_station || "State Cyber Forensic Science Laboratory";
+    if (firInput && activeCase) firInput.value = activeCase.fir_number || `MEMO-${activeCase.case_number}`;
+    if (stationInput && activeCase) stationInput.value = activeCase.police_station || activeCase.district_state || "DFSL Cyber Crime Unit";
+
+    const statEvidence = document.getElementById("report-stat-evidence");
+    const statSha256 = document.getElementById("report-stat-sha256");
+    const statChannels = document.getElementById("report-stat-channels");
+
+    const firstEv = this.evidenceList && this.evidenceList[0];
+    if (statEvidence) statEvidence.innerText = firstEv ? `${firstEv.evidence_number} (${firstEv.file_path.split('/').pop()})` : "No Evidence Linked";
+    if (statSha256) statSha256.innerText = firstEv?.sha256_hash ? firstEv.sha256_hash.substring(0, 24) + "..." : "Awaiting Ingestion Hash";
+    if (statChannels) statChannels.innerText = firstEv ? `${firstEv.total_channels || 4} CH / ${firstEv.recovered_clips_count || 0} Clips` : "0 CH / 0 Clips";
+  },
+
+  async generateAndDownloadReport(format = "pdf") {
+    let caseId = this.activeCaseId;
+    const selectEl = document.getElementById("report-select-case");
+    if (selectEl && selectEl.value) {
+      caseId = parseInt(selectEl.value, 10);
+    }
+
+    if (!caseId) {
+      alert("⚠️ No active case selected. Please create or select a case first.");
+      switchTab("cases");
+      return;
+    }
+
+    const activeCase = this.casesList.find(c => c.id === caseId) || { case_number: `CASE-${caseId}` };
+    const btn = document.getElementById(format === "pdf" ? "btn-download-sec63-pdf" : "btn-download-sec63-html");
+    const originalHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.innerHTML = `<span>⏳ Compiling ${format.toUpperCase()}...</span>`;
+      btn.disabled = true;
+    }
+
+    try {
+      this.showToast(`Generating ${format.toUpperCase()} Section 63 BSA Certificate...`, "warn");
+      const res = await this.fetchWithAuth(`/cases/${caseId}/report?format=${format}`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || `Failed to generate ${format.toUpperCase()} report`);
+      }
+
+      const blob = await res.blob();
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = downloadUrl;
+      a.download = `Forensic_Report_Sec63_${activeCase.case_number}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 1000);
+
+      this.showToast(`✅ Section 63 BSA ${format.toUpperCase()} Certificate Saved!`);
+    } catch (err) {
+      console.error("Report generation error:", err);
+      alert(`❌ Report Generation Error: ${err.message}`);
+    } finally {
+      if (btn) {
+        btn.innerHTML = originalHtml;
+        btn.disabled = false;
+      }
+    }
   }
 };
 
