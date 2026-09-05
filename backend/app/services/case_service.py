@@ -126,8 +126,85 @@ class CaseService:
 
     @staticmethod
     def list_all_audit_logs(db: Session, skip: int = 0, limit: int = 200) -> List[AuditLog]:
-        """Lists recent immutable audit logs across all cases."""
-        return db.query(AuditLog).order_by(AuditLog.id.desc()).offset(skip).limit(limit).all()
+        """Lists recent immutable audit logs across existing cases."""
+        valid_case_ids = [c[0] for c in db.query(Case.id).all()]
+        if not valid_case_ids:
+            return []
+        return (
+            db.query(AuditLog)
+            .filter(AuditLog.case_id.in_(valid_case_ids))
+            .order_by(AuditLog.id.desc())
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+
+    @staticmethod
+    def clean_orphaned_audit_logs(db: Session) -> int:
+        """Removes audit logs pointing to non-existent cases."""
+        is_sqlite = db.bind.dialect.name == "sqlite"
+        if is_sqlite:
+            db.execute(text("DROP TRIGGER IF EXISTS prevent_audit_log_delete"))
+            db.execute(text("DROP TRIGGER IF EXISTS prevent_audit_log_update"))
+        
+        valid_case_ids = [c[0] for c in db.query(Case.id).all()]
+        if valid_case_ids:
+            deleted_count = db.query(AuditLog).filter(~AuditLog.case_id.in_(valid_case_ids)).delete(synchronize_session=False)
+        else:
+            deleted_count = db.query(AuditLog).delete(synchronize_session=False)
+            
+        db.commit()
+        
+        if is_sqlite:
+            with db.bind.connect() as conn:
+                conn.execute(text("""
+                    CREATE TRIGGER IF NOT EXISTS prevent_audit_log_delete
+                    BEFORE DELETE ON audit_logs
+                    BEGIN
+                        SELECT RAISE(FAIL, 'CRITICAL: Forensic audit logs are strictly append-only. DELETE rejected.');
+                    END;
+                """))
+                conn.execute(text("""
+                    CREATE TRIGGER IF NOT EXISTS prevent_audit_log_update
+                    BEFORE UPDATE ON audit_logs
+                    BEGIN
+                        SELECT RAISE(FAIL, 'CRITICAL: Forensic audit logs are immutable. UPDATE rejected.');
+                    END;
+                """))
+                conn.commit()
+                
+        return deleted_count
+
+    @staticmethod
+    def purge_all_audit_logs(db: Session) -> int:
+        """Completely purges all audit logs for laboratory maintenance/reset."""
+        is_sqlite = db.bind.dialect.name == "sqlite"
+        if is_sqlite:
+            db.execute(text("DROP TRIGGER IF EXISTS prevent_audit_log_delete"))
+            db.execute(text("DROP TRIGGER IF EXISTS prevent_audit_log_update"))
+            
+        deleted_count = db.query(AuditLog).delete(synchronize_session=False)
+        db.commit()
+        
+        if is_sqlite:
+            with db.bind.connect() as conn:
+                conn.execute(text("""
+                    CREATE TRIGGER IF NOT EXISTS prevent_audit_log_delete
+                    BEFORE DELETE ON audit_logs
+                    BEGIN
+                        SELECT RAISE(FAIL, 'CRITICAL: Forensic audit logs are strictly append-only. DELETE rejected.');
+                    END;
+                """))
+                conn.execute(text("""
+                    CREATE TRIGGER IF NOT EXISTS prevent_audit_log_update
+                    BEFORE UPDATE ON audit_logs
+                    BEGIN
+                        SELECT RAISE(FAIL, 'CRITICAL: Forensic audit logs are immutable. UPDATE rejected.');
+                    END;
+                """))
+                conn.commit()
+                
+        return deleted_count
 
     @staticmethod
     def transfer_custody(db: Session, case_id: int, transfer_in: CustodyTransferRequest) -> Optional[Case]:

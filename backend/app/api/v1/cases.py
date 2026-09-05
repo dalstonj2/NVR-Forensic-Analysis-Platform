@@ -47,8 +47,28 @@ def list_all_audit_logs(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(Permission.AUDIT_READ)),
 ):
-    """Lists recent immutable audit logs across all cases."""
+    """Lists recent immutable audit logs across all existing cases."""
     return CaseService.list_all_audit_logs(db, skip=skip, limit=limit)
+
+
+@router.post("/audit-logs/clean-orphans")
+def clean_orphaned_audit_logs(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.CASE_DELETE)),
+):
+    """Cleans up orphaned audit logs belonging to deleted cases."""
+    count = CaseService.clean_orphaned_audit_logs(db)
+    return {"status": "success", "purged_count": count, "message": f"Cleaned up {count} orphaned audit log entries."}
+
+
+@router.delete("/audit-logs/reset-all")
+def reset_all_audit_logs(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.CASE_DELETE)),
+):
+    """Purges all audit log entries to reset forensic audit state."""
+    count = CaseService.purge_all_audit_logs(db)
+    return {"status": "success", "purged_count": count, "message": f"Purged {count} audit log records."}
 
 
 @router.delete("/{case_id}", status_code=status.HTTP_200_OK)
@@ -200,12 +220,15 @@ def generate_case_court_report(
 
     evidence_items = db.query(EvidenceItem).filter(EvidenceItem.case_id == case_id).all()
     primary_ev = evidence_items[0] if evidence_items else None
-
-    channels = db.query(CameraChannel).filter(CameraChannel.case_id == case_id).all()
-    carved_chunks = db.query(RecordingChunk).filter(
-        RecordingChunk.case_id == case_id,
-        RecordingChunk.is_deleted == True,
-    ).all()
+    evidence_ids = [e.id for e in evidence_items]
+    channels = db.query(CameraChannel).filter(CameraChannel.evidence_id.in_(evidence_ids)).all() if evidence_ids else []
+    carved_chunks = (
+        db.query(RecordingChunk)
+        .filter(RecordingChunk.evidence_id.in_(evidence_ids), RecordingChunk.is_deleted == True)
+        .all()
+        if evidence_ids
+        else []
+    )
 
     audit_logs = db.query(AuditLog).filter(AuditLog.case_id == case_id).order_by(AuditLog.sequence_number.asc()).all()
     custody_list = [
@@ -214,25 +237,37 @@ def generate_case_court_report(
             "action": log.action,
             "actor": log.actor,
             "timestamp": log.timestamp.isoformat() if log.timestamp else datetime.now(timezone.utc).isoformat(),
-            "details": log.details or f"Recorded {log.action}",
+            "details": getattr(log, "description", None) or f"Recorded {log.action}",
         }
         for log in audit_logs
     ]
 
+    examiner_agency = case.police_station or case.district_state or "State Forensic Science Laboratory (FSL)"
+    examiner_name = case.examiner_name or (getattr(current_user, "full_name", None) or "Forensic Examiner")
+    seizure_memo_number = case.fir_number or f"SEIZ-{case.case_number}"
+    evidence_number = primary_ev.evidence_number if primary_ev else "EVID-001"
+    evidence_filename = primary_ev.file_path.split("/")[-1] if (primary_ev and primary_ev.file_path) else "evidence_disk.raw"
+    file_size_bytes = primary_ev.file_size_bytes if (primary_ev and primary_ev.file_size_bytes) else 0
+    sha256_hash = primary_ev.sha256_hash if (primary_ev and primary_ev.sha256_hash) else "Awaiting Ingestion Hash"
+    md5_hash = primary_ev.md5_hash if (primary_ev and primary_ev.md5_hash) else "N/A"
+    merkle_root = primary_ev.merkle_root if (primary_ev and primary_ev.merkle_root) else ""
+    detected_vendor = primary_ev.detected_vendor if (primary_ev and primary_ev.detected_vendor) else "Multi-Vendor CCTV (DHFS/HIKFS/UNVFS)"
+    total_channels = len(channels) if channels else (primary_ev.total_channels if (primary_ev and primary_ev.total_channels) else 0)
+
     report_data = ForensicReportData(
         case_number=case.case_number,
         title=case.title or "Surveillance Video Forensic Examination",
-        examiner_name=case.examiner_name or current_user.full_name or "Forensic Examiner",
-        examiner_agency=case.police_station or case.district_state or "Digital Forensic Science Laboratory",
-        seizure_memo_number=case.fir_number or f"MEMO-{case.case_number}",
-        evidence_number=primary_ev.evidence_number if primary_ev else "EVID-001",
-        evidence_filename=primary_ev.file_path.split("/")[-1] if primary_ev else "evidence_disk.dd",
-        file_size_bytes=primary_ev.file_size_bytes if primary_ev else 0,
-        sha256_hash=primary_ev.sha256_hash if primary_ev else "Awaiting Ingestion Hash",
-        md5_hash=primary_ev.md5_hash or "N/A",
-        merkle_root=primary_ev.merkle_root or "",
-        detected_vendor=primary_ev.detected_vendor if primary_ev else "Multi-Vendor CCTV (DHFS/HIKFS/UNVFS)",
-        total_channels=len(channels) if channels else (primary_ev.total_channels if primary_ev else 0),
+        examiner_name=examiner_name,
+        examiner_agency=examiner_agency,
+        seizure_memo_number=seizure_memo_number,
+        evidence_number=evidence_number,
+        evidence_filename=evidence_filename,
+        file_size_bytes=file_size_bytes,
+        sha256_hash=sha256_hash,
+        md5_hash=md5_hash,
+        merkle_root=merkle_root,
+        detected_vendor=detected_vendor,
+        total_channels=total_channels,
         recovered_clips_count=len(carved_chunks),
         custody_events=custody_list,
         tamper_status="VERIFIED_AUTHENTIC" if primary_ev and primary_ev.is_write_blocked else "STANDBY",

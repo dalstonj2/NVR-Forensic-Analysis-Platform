@@ -2057,17 +2057,31 @@
           <div class="box-header">
             <div>
               <span class="box-title">Immutable Chain of Custody & Hardware Protection Guard</span>
-              <span class="box-subtitle">OS-level mount flag protection (MS_RDONLY) and cryptographic Merkle custody
-                verification</span>
+              <span class="box-subtitle">OS-level mount flag protection (MS_RDONLY) and cryptographic Merkle custody verification</span>
             </div>
-            <div style="display:flex; gap:8px;">
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <select id="audit-filter-case" onchange="EvidenceManager.loadAuditLogs()" style="background:var(--bg-card); color:var(--text-main); border:1px solid var(--border-card); border-radius:var(--radius-sm); padding:4px 8px; font-size:11px;">
+                <option value="all">📂 View All Active Cases</option>
+              </select>
               <button class="pill-action-tag" onclick="EvidenceManager.loadAuditLogs()">
-                🔄 Refresh Ledger
+                🔄 Refresh
               </button>
               <button class="pill-action-tag"
                 style="background:rgba(139,92,246,0.15); color:#a78bfa; border:1px solid rgba(139,92,246,0.3);"
                 onclick="EvidenceManager.verifyAuditChain(EvidenceManager.activeCaseId || 1)">
                 ⛓️ Verify Chain
+              </button>
+              <button class="pill-action-tag"
+                style="background:rgba(239,68,68,0.1); color:#f87171; border:1px solid rgba(239,68,68,0.25);"
+                title="Prunes any orphaned audit records from deleted or test cases"
+                onclick="EvidenceManager.cleanOrphanedAuditLogs()">
+                🧹 Clean Orphaned
+              </button>
+              <button class="pill-action-tag"
+                style="background:rgba(239,68,68,0.15); color:#fca5a5; border:1px solid rgba(239,68,68,0.4);"
+                title="Wipes old test audit records for laboratory fresh start"
+                onclick="EvidenceManager.resetAllAuditLogs()">
+                🗑️ Reset Ledger
               </button>
               <span class="badge-pill badge-emerald">WRITE-BLOCKER ACTIVE</span>
               <span class="badge-pill badge-purple">HMAC-SHA256 CHAINED</span>
@@ -2560,7 +2574,7 @@
   </script>
 
   <!-- MEMBER 1: EVIDENCE MANAGEMENT MODULE SCRIPT -->
-  <script type="module" src="js/evidence.js?v=20260905_reports_v1"></script>
+  <script type="module" src="js/evidence.js?v=20260905_reports_v2"></script>
 
 </body>
 

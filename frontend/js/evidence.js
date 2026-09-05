@@ -667,14 +667,34 @@ export const EvidenceManager = {
   },
 
   // --------------------------------------------------------------------------
+  populateAuditCaseFilter() {
+    const filterSelect = document.getElementById("audit-filter-case");
+    if (!filterSelect || !this.casesList) return;
+    const currentVal = filterSelect.value || "all";
+    const opts = this.casesList.map(c => `
+      <option value="${c.id}" ${c.id === this.activeCaseId ? "selected" : ""}>
+        📁 Case #${c.id}: ${c.case_number} (${c.title || 'Investigation'})
+      </option>
+    `).join("");
+    filterSelect.innerHTML = `<option value="all">📂 View All Active Cases</option>` + opts;
+    if (currentVal && (currentVal === "all" || this.casesList.some(c => c.id == currentVal))) {
+      filterSelect.value = currentVal;
+    }
+  },
+
   // LIVE IMMUTABLE AUDIT TRAIL
   // --------------------------------------------------------------------------
   async loadAuditLogs() {
     const listBody = document.getElementById("audit-trail-body");
     if (!listBody) return;
 
+    this.populateAuditCaseFilter();
+    const filterSelect = document.getElementById("audit-filter-case");
+    const selectedCaseId = (filterSelect && filterSelect.value !== "all") ? filterSelect.value : null;
+
     try {
-      const res = await this.fetchWithAuth(`/cases/audit-logs/all`);
+      const endpoint = selectedCaseId ? `/cases/${selectedCaseId}/audit-logs` : `/cases/audit-logs/all`;
+      const res = await this.fetchWithAuth(endpoint);
       if (res.ok) {
         const logs = await res.json();
         if (!logs || logs.length === 0) {
@@ -716,6 +736,42 @@ export const EvidenceManager = {
       }
     } catch (err) {
       console.warn("Could not fetch audit logs:", err);
+    }
+  },
+
+  async cleanOrphanedAuditLogs() {
+    if (!confirm("🧹 Clean all orphaned audit logs from deleted or legacy cases?")) return;
+    try {
+      const res = await this.fetchWithAuth(`/cases/audit-logs/clean-orphans`, { method: "POST" });
+      if (res.ok) {
+        const data = await res.json();
+        this.showToast(`✅ ${data.message || 'Orphaned logs cleaned successfully'}`);
+        await this.loadAuditLogs();
+      } else {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        this.showToast(`❌ Cleanup failed: ${err.detail}`, "error");
+      }
+    } catch (err) {
+      console.error("Clean orphaned logs error:", err);
+      this.showToast("❌ Could not connect to backend", "error");
+    }
+  },
+
+  async resetAllAuditLogs() {
+    if (!confirm("⚠️ CAUTION: Are you sure you want to reset all audit logs across all cases? This will clear the entire audit ledger for a clean laboratory test slate.")) return;
+    try {
+      const res = await this.fetchWithAuth(`/cases/audit-logs/reset-all`, { method: "DELETE" });
+      if (res.ok) {
+        const data = await res.json();
+        this.showToast(`✅ ${data.message || 'Audit ledger reset cleanly'}`);
+        await this.loadAuditLogs();
+      } else {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        this.showToast(`❌ Reset failed: ${err.detail}`, "error");
+      }
+    } catch (err) {
+      console.error("Reset audit logs error:", err);
+      this.showToast("❌ Could not connect to backend", "error");
     }
   },
 
