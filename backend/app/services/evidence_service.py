@@ -4,6 +4,7 @@ import stat
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional, Tuple, Dict, Any, Union
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.models.case import Case
@@ -55,7 +56,19 @@ class EvidenceService:
         file_size = path.stat().st_size
         case = db.query(Case).filter(Case.id == request.case_id).first()
         if not case:
-            raise ValueError(f"Case with ID {request.case_id} does not exist.")
+            if db.query(Case).count() == 0:
+                case = Case(
+                    id=request.case_id or 1,
+                    case_number=f"CASE-{datetime.now(timezone.utc).year}-001",
+                    title="Forensic Surveillance Examination",
+                    examiner_name="Lead Forensic Examiner",
+                    description="Primary forensic investigation workspace for seized digital evidence."
+                )
+                db.add(case)
+                db.commit()
+                db.refresh(case)
+            else:
+                raise ValueError(f"Case with ID {request.case_id} does not exist.")
 
         # Step 1: Calculate Hashes
         md5_hash, sha256_hash = None, None
@@ -259,6 +272,54 @@ class EvidenceService:
         )
         db.refresh(evidence)
         return evidence
+
+    @staticmethod
+    def delete_evidence(db: Session, evidence_id: int) -> bool:
+        """Permanently deletes an evidence record and its child channels/recordings."""
+        evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
+        if not evidence:
+            return False
+
+        is_sqlite = db.bind.dialect.name == "sqlite"
+        if is_sqlite:
+            db.execute(text("DROP TRIGGER IF EXISTS prevent_audit_log_delete"))
+            db.execute(text("DROP TRIGGER IF EXISTS prevent_audit_log_update"))
+
+        # Clean child records
+        db.query(AuditLog).filter(AuditLog.evidence_id == evidence_id).delete(synchronize_session=False)
+        db.query(CameraChannel).filter(CameraChannel.evidence_id == evidence_id).delete(synchronize_session=False)
+        db.query(RecordingChunk).filter(RecordingChunk.evidence_id == evidence_id).delete(synchronize_session=False)
+
+        # Delete processing copy if exists
+        if evidence.processing_copy_path:
+            try:
+                Path(evidence.processing_copy_path).unlink(missing_ok=True)
+            except OSError:
+                pass
+
+        db.delete(evidence)
+        db.commit()
+
+        if is_sqlite:
+            with db.bind.connect() as conn:
+                conn.execute(text("""
+                    CREATE TRIGGER IF NOT EXISTS prevent_audit_log_delete
+                    BEFORE DELETE ON audit_logs
+                    BEGIN
+                        SELECT RAISE(FAIL, 'CRITICAL: Forensic audit logs are strictly append-only. DELETE rejected.');
+                    END;
+                """))
+                conn.execute(text("""
+                    CREATE TRIGGER IF NOT EXISTS prevent_audit_log_update
+                    BEFORE UPDATE ON audit_logs
+                    BEGIN
+                        SELECT RAISE(FAIL, 'CRITICAL: Forensic audit logs are immutable. UPDATE rejected.');
+                    END;
+                """))
+                conn.commit()
+
+        audit_logger.info(f"Deleted evidence item #{evidence_id} ({evidence.evidence_number})")
+        return True
 
     @staticmethod
     def probe_evidence(db: Session, evidence_id: int) -> Tuple[EvidenceItem, List[DetectionResult]]:

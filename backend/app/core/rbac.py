@@ -18,12 +18,14 @@ class Permission(str, Enum):
     CASE_READ = "case:read"
     CASE_UPDATE = "case:update"
     CASE_TRANSFER = "case:transfer"
+    CASE_DELETE = "case:delete"
     EVIDENCE_INGEST = "evidence:ingest"
     EVIDENCE_READ = "evidence:read"
     EVIDENCE_VERIFY = "evidence:verify"
     EVIDENCE_PARSE = "evidence:parse"
     EVIDENCE_PRESERVE = "evidence:preserve"
     EVIDENCE_DEREGISTER = "evidence:deregister"
+    EVIDENCE_DELETE = "evidence:delete"
     AUDIT_READ = "audit:read"
 
 
@@ -35,12 +37,14 @@ ROLE_PERMISSIONS: Dict[UserRole, Set[Permission]] = {
         Permission.CASE_READ,
         Permission.CASE_UPDATE,
         Permission.CASE_TRANSFER,
+        Permission.CASE_DELETE,
         Permission.EVIDENCE_INGEST,
         Permission.EVIDENCE_READ,
         Permission.EVIDENCE_VERIFY,
         Permission.EVIDENCE_PARSE,
         Permission.EVIDENCE_PRESERVE,
         Permission.EVIDENCE_DEREGISTER,
+        Permission.EVIDENCE_DELETE,
         Permission.AUDIT_READ,
     },
     UserRole.EXAMINER: {
@@ -48,11 +52,14 @@ ROLE_PERMISSIONS: Dict[UserRole, Set[Permission]] = {
         Permission.CASE_READ,
         Permission.CASE_UPDATE,
         Permission.CASE_TRANSFER,
+        Permission.CASE_DELETE,
         Permission.EVIDENCE_INGEST,
         Permission.EVIDENCE_READ,
         Permission.EVIDENCE_VERIFY,
         Permission.EVIDENCE_PARSE,
         Permission.EVIDENCE_PRESERVE,
+        Permission.EVIDENCE_DEREGISTER,
+        Permission.EVIDENCE_DELETE,
         Permission.AUDIT_READ,
     },
     UserRole.REVIEWER: {

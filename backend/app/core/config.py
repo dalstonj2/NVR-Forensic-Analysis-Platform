@@ -49,7 +49,10 @@ class Settings(BaseSettings):
     TEMP_DIR: Path = DATA_DIR / "temp"
     
     ALLOWED_EVIDENCE_DIRS: List[Path] = [
+        BASE_DIR,
         BASE_DIR / "sample_evidence",
+        Path.home() / "Downloads",
+        Path.home() / "Downloads" / "sample_evidence",
         DATA_DIR,
     ]
     

@@ -40,6 +40,33 @@ def list_cases(
     return CaseService.list_cases(db, skip=skip, limit=limit)
 
 
+@router.get("/audit-logs/all", response_model=List[AuditLogResponse])
+def list_all_audit_logs(
+    skip: int = 0,
+    limit: int = 200,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.AUDIT_READ)),
+):
+    """Lists recent immutable audit logs across all cases."""
+    return CaseService.list_all_audit_logs(db, skip=skip, limit=limit)
+
+
+@router.delete("/{case_id}", status_code=status.HTTP_200_OK)
+def delete_case(
+    case_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.CASE_DELETE)),
+):
+    """Permanently deletes a forensic case and associated records."""
+    success = CaseService.delete_case(db, case_id)
+    if not success:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Case with ID {case_id} not found.",
+        )
+    return {"message": f"Case #{case_id} deleted successfully.", "id": case_id}
+
+
 @router.get("/{case_id}", response_model=CaseResponse)
 def get_case(
     case_id: int,

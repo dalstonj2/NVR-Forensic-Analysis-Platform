@@ -11,8 +11,8 @@ import { API } from "./api.js";
 class App {
   constructor() {
     this.currentView = "dashboard";
-    this.currentCase = mockData.cases[0];
-    this.currentEvidence = mockData.evidenceItems[0];
+    this.currentCase = mockData.cases[0] || null;
+    this.currentEvidence = mockData.evidenceItems[0] || null;
     this.timelineInstance = null;
 
     this.init();
@@ -395,7 +395,7 @@ class App {
               <div class="form-row">
                 <div class="form-group">
                   <label class="form-label">Case Identifier Number <span class="required-star">*</span></label>
-                  <input type="text" class="form-control" id="input-case-num" value="CR-2026-09104" required />
+                  <input type="text" class="form-control" id="input-case-num" placeholder="e.g. CR-2026-001" required />
                   <span class="form-hint">Official agency reference format (e.g. CR-YYYY-XXXXX)</span>
                 </div>
                 <div class="form-group">
@@ -513,8 +513,8 @@ class App {
 
     document.getElementById("form-create-case")?.addEventListener("submit", (e) => {
       e.preventDefault();
-      const num = document.getElementById("input-case-num")?.value || "CR-2026-09104";
-      const title = document.getElementById("input-case-title")?.value || "New Investigation";
+      const num = document.getElementById("input-case-num")?.value?.trim() || `CR-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
+      const title = document.getElementById("input-case-title")?.value?.trim() || "Surveillance Video Examination";
       
       UI.showToast(`Case ${num} initialized and recorded in immutable audit ledger!`, "success");
       this.navigateTo("evidence-register");
@@ -1281,7 +1281,7 @@ class App {
   }
 
   /* -------------------------------------------------------------------------- */
-  /* 11. ASSISTED AI EVENT REVIEW SCREEN                                        */
+  /* 11. ASSISTED AI & OLLAMA ANOMALY REVIEW SCREEN                             */
   /* -------------------------------------------------------------------------- */
   renderAiReview(container) {
     container.innerHTML = `
@@ -1289,58 +1289,294 @@ class App {
         <div class="screen-header">
           <div class="screen-title-group">
             <h1 class="screen-title">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-              Assisted Event Review (Automated Screening)
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a8 8 0 0 0-8 8c0 3.36 2.08 6.23 5 7.42V20a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-2.58c2.92-1.19 5-4.06 5-7.42a8 8 0 0 0-8-8z"/><path d="M9 10h.01"/><path d="M15 10h.01"/></svg>
+              AI-Assisted Forensic Anomaly Intelligence & Report Engine
             </h1>
-            <p class="screen-description">Non-authoritative machine-assisted object, vehicle, and motion anomaly detections requiring examiner sign-off.</p>
+            <p class="screen-description">Offline, explainable LLM reasoning powered by local Ollama & deterministic forensic anomaly rules (No hallucinations, 100% auditable).</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span id="ollama-status-badge" class="badge badge-attention">Checking Ollama...</span>
           </div>
         </div>
 
-        <div class="ai-events-grid">
-          ${mockData.aiAssistedEvents.map(ev => `
-            <div class="ai-event-card">
-              <div class="ai-thumbnail-mock">
-                <!-- CCTV Frame Mock -->
-                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.5">
-                  <path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
-                </svg>
-
-                <div class="ai-bounding-box" style="left:20%; top:25%; width:35%; height:60%;">
-                  <span class="bounding-label">${ev.eventType} (${ev.confidenceScore})</span>
-                </div>
+        <!-- Top Control Bar -->
+        <div class="bento-card" style="margin-bottom:16px;">
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px;">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px; flex:1;">
+              <div>
+                <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px; font-weight:600;">EVIDENCE CASE / SAMPLE</label>
+                <select id="select-anomaly-sample" class="custom-input-field" style="padding:7px 12px; min-width:280px; background:var(--bg-app); border:1px solid var(--border-card);">
+                  <option value="0">Loading synthetic samples...</option>
+                </select>
               </div>
 
-              <div class="ai-card-body">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <span class="badge badge-open">CH ${ev.channelNumber}</span>
-                  <span class="mono-cell" style="font-size:11.5px;">${ev.timestampUtc}</span>
-                </div>
-
-                <strong style="font-size:14px; color:var(--text-primary);">${ev.eventType}</strong>
-                <p style="font-size:12px; color:var(--text-secondary); line-height:1.4;">
-                  ${ev.examinerNote || 'Automated screening detection awaiting forensic examiner evaluation.'}
-                </p>
-
-                <div style="font-size:11px; color:var(--text-muted);">
-                  Model: ${ev.modelVersion}
-                </div>
+              <div>
+                <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px; font-weight:600;">OLLAMA MODEL</label>
+                <input type="text" id="input-ollama-model" class="custom-input-field" value="llama3.2" style="padding:7px 12px; width:140px; background:var(--bg-app); border:1px solid var(--border-card);" placeholder="llama3.2" />
               </div>
 
-              <div class="ai-card-footer">
-                <span class="badge ${ev.status === 'EXAMINER_CONFIRMED' ? 'badge-verified' : 'badge-attention'}">
-                  ${ev.status.replace(/_/g, ' ')}
-                </span>
-                <div style="display:flex; gap:6px;">
-                  <button class="btn btn-success btn-sm" onclick="alert('Event confirmed and pinned to timeline')">Confirm</button>
-                  <button class="btn btn-secondary btn-sm" onclick="alert('Event dismissed')">Dismiss</button>
-                </div>
+              <div style="display:flex; align-items:center; gap:8px; margin-top:18px;">
+                <input type="checkbox" id="toggle-use-ollama" checked style="accent-color:var(--accent-purple); cursor:pointer;" />
+                <label for="toggle-use-ollama" style="font-size:12px; color:var(--text-primary); cursor:pointer;">Use Local Ollama</label>
               </div>
             </div>
-          `).join('')}
+
+            <div style="margin-top:14px;">
+              <button id="btn-run-anomaly-review" class="btn btn-primary" style="display:flex; align-items:center; gap:8px; padding:9px 18px; font-weight:600;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span>Run AI Anomaly Review</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Severity Summary Stats -->
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; margin-bottom:16px;">
+          <div class="bento-card" style="padding:14px; border-left:4px solid #ef4444;">
+            <span style="font-size:11px; color:var(--text-muted);">CRITICAL ANOMALIES</span>
+            <div style="display:flex; align-items:baseline; gap:8px; margin-top:4px;">
+              <strong id="stat-critical-count" style="font-size:24px; color:#ef4444;">0</strong>
+              <span style="font-size:11px; color:var(--text-muted);">Hash / Manifest / Time Drop</span>
+            </div>
+          </div>
+          <div class="bento-card" style="padding:14px; border-left:4px solid #f59e0b;">
+            <span style="font-size:11px; color:var(--text-muted);">HIGH SEVERITY</span>
+            <div style="display:flex; align-items:baseline; gap:8px; margin-top:4px;">
+              <strong id="stat-high-count" style="font-size:24px; color:#f59e0b;">0</strong>
+              <span style="font-size:11px; color:var(--text-muted);">Timeline Gaps & Splices</span>
+            </div>
+          </div>
+          <div class="bento-card" style="padding:14px; border-left:4px solid #3b82f6;">
+            <span style="font-size:11px; color:var(--text-muted);">MEDIUM / LOW</span>
+            <div style="display:flex; align-items:baseline; gap:8px; margin-top:4px;">
+              <strong id="stat-medium-count" style="font-size:24px; color:#3b82f6;">0</strong>
+              <span style="font-size:11px; color:var(--text-muted);">Custody & Parser Flags</span>
+            </div>
+          </div>
+          <div class="bento-card" style="padding:14px; border-left:4px solid #10b981;">
+            <span style="font-size:11px; color:var(--text-muted);">EVALUATION ENGINE</span>
+            <div style="display:flex; align-items:baseline; gap:8px; margin-top:4px;">
+              <strong id="stat-engine-state" style="font-size:14px; color:#10b981;">READY</strong>
+              <span style="font-size:11px; color:var(--text-muted);">Deterministic Guard</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Main Anomaly Intelligence Content Split -->
+        <div style="display:grid; grid-template-columns: 1fr 1.2fr; gap:16px;">
+          <!-- Left: Detected Anomalies Rule Cards -->
+          <div class="bento-card" style="display:flex; flex-direction:column;">
+            <div class="card-header" style="margin-bottom:12px;">
+              <div>
+                <h3 class="card-title">Rule-Based Anomaly Detections</h3>
+                <span class="card-subtitle">Verified forensic discrepancies extracted from case telemetry</span>
+              </div>
+            </div>
+
+            <div id="anomalies-list-container" style="display:flex; flex-direction:column; gap:10px; max-height:560px; overflow-y:auto; padding-right:4px;">
+              <div style="padding:28px; text-align:center; color:var(--text-muted); border:1px dashed var(--border-card); border-radius:var(--radius-md);">
+                Select a case sample or evidence item and click <strong>"Run AI Anomaly Review"</strong> to generate the live audit.
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Tabbed Report Previewer -->
+          <div class="bento-card" style="display:flex; flex-direction:column;">
+            <div class="card-header" style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
+              <div style="display:flex; gap:6px;">
+                <button id="tab-llm-report" class="btn btn-sm btn-primary" style="font-size:11.5px;">Executive AI Summary</button>
+                <button id="tab-det-report" class="btn btn-sm btn-secondary" style="font-size:11.5px;">Structured Forensic Report</button>
+                <button id="tab-prompt" class="btn btn-sm btn-secondary" style="font-size:11.5px;">Grounded Prompt</button>
+              </div>
+              <button id="btn-copy-report" class="btn btn-secondary btn-sm" style="font-size:11px;">Copy Text</button>
+            </div>
+
+            <div id="report-view-container" style="background:var(--bg-app); border:1px solid var(--border-subtle); border-radius:var(--radius-md); padding:16px; font-family:var(--font-mono); font-size:11.5px; line-height:1.6; max-height:560px; overflow-y:auto; color:var(--text-main); white-space:pre-wrap;">
+Click "Run AI Anomaly Review" to generate report.
+            </div>
+          </div>
         </div>
       </div>
     `;
+
+    // Wire up events and asynchronous data loading
+    this.setupAiReviewHandlers();
   }
+
+  async setupAiReviewHandlers() {
+    const sampleSelect = document.getElementById("select-anomaly-sample");
+    const statusBadge = document.getElementById("ollama-status-badge");
+    const runBtn = document.getElementById("btn-run-anomaly-review");
+    const modelInput = document.getElementById("input-ollama-model");
+    const useOllamaToggle = document.getElementById("toggle-use-ollama");
+
+    let activeReportData = null;
+    let activeTab = "llm";
+
+    // 1. Check Ollama Status
+    try {
+      const ollama = await API.checkOllamaStatus();
+      if (ollama.available) {
+        statusBadge.className = "badge badge-verified";
+        statusBadge.innerText = `● OLLAMA CONNECTED (${ollama.models.length} Models)`;
+        if (ollama.default_model && modelInput) {
+          modelInput.value = ollama.default_model;
+        }
+      } else {
+        statusBadge.className = "badge badge-attention";
+        statusBadge.innerText = "● OLLAMA OFFLINE (FALLBACK MODE)";
+      }
+    } catch (e) {
+      statusBadge.className = "badge badge-attention";
+      statusBadge.innerText = "● LOCAL OLLAMA STANDBY";
+    }
+
+    // 2. Load Synthetic Forensic Samples
+    try {
+      const samples = await API.getAnomalySamples();
+      if (sampleSelect && Array.isArray(samples)) {
+        sampleSelect.innerHTML = samples.map((s, idx) => `
+          <option value="${idx}">
+            Sample ${idx + 1}: ${s.case_id} (${s.vendor} - ${s.anomaly_count} Anomalies)
+          </option>
+        `).join("");
+      }
+    } catch (e) {
+      console.warn("Failed to load synthetic samples:", e);
+    }
+
+    // 3. Run Anomaly Review Action
+    const executeReview = async () => {
+      const sampleIdx = parseInt(sampleSelect?.value || "0");
+      const modelName = modelInput?.value.trim() || "llama3.2";
+      const useOllama = useOllamaToggle?.checked ?? true;
+
+      runBtn.disabled = true;
+      runBtn.innerHTML = `
+        <svg class="spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10"/></svg>
+        <span>Analyzing Telemetry...</span>
+      `;
+
+      try {
+        const res = await API.generateAnomalyReport({
+          sample_index: sampleIdx,
+          model: modelName,
+          use_ollama: useOllama,
+        });
+
+        activeReportData = res;
+
+        // Update Stat Counters
+        document.getElementById("stat-critical-count").innerText = res.severity_summary?.CRITICAL || 0;
+        document.getElementById("stat-high-count").innerText = res.severity_summary?.HIGH || 0;
+        document.getElementById("stat-medium-count").innerText = (res.severity_summary?.MEDIUM || 0) + (res.severity_summary?.LOW || 0);
+        document.getElementById("stat-engine-state").innerText = res.ollama_available ? "AI GENERATED" : "DETERMINISTIC";
+        document.getElementById("stat-engine-state").style.color = res.ollama_available ? "#a78bfa" : "#10b981";
+
+        // Render Anomaly Cards
+        const anomaliesContainer = document.getElementById("anomalies-list-container");
+        if (res.anomalies && res.anomalies.length > 0) {
+          anomaliesContainer.innerHTML = res.anomalies.map((anom, i) => {
+            const badgeClass = anom.severity === "CRITICAL" ? "badge-critical" : (anom.severity === "HIGH" ? "badge-attention" : "badge-open");
+            return `
+              <div style="background:var(--bg-app); border:1px solid var(--border-subtle); border-radius:var(--radius-md); padding:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                  <strong style="font-size:13px; color:var(--text-primary);">${i + 1}. ${anom.title}</strong>
+                  <span class="badge ${badgeClass}">${anom.severity}</span>
+                </div>
+                <p style="font-size:11.5px; color:var(--text-secondary); margin-bottom:6px;">
+                  <strong style="color:var(--text-muted);">Evidence:</strong> ${anom.evidence}
+                </p>
+                <div style="font-size:11px; color:#60a5fa; background:rgba(37,99,235,0.08); padding:6px 10px; border-radius:4px; border:1px solid rgba(37,99,235,0.2);">
+                  <strong>Action:</strong> ${anom.recommendation}
+                </div>
+              </div>
+            `;
+          }).join("");
+        } else {
+          anomaliesContainer.innerHTML = `
+            <div style="padding:24px; text-align:center; color:#10b981; border:1px solid rgba(16,185,129,0.2); border-radius:var(--radius-md); background:rgba(16,185,129,0.04);">
+              ✓ No discrepancies or anomalies detected in structured telemetry.
+            </div>
+          `;
+        }
+
+        // Render Report Content
+        renderReportView();
+
+      } catch (err) {
+        console.error("Anomaly Review Failed:", err);
+        alert(`Anomaly Review Failed: ${err.message}`);
+      } finally {
+        runBtn.disabled = false;
+        runBtn.innerHTML = `
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          <span>Run AI Anomaly Review</span>
+        `;
+      }
+    };
+
+    const renderReportView = () => {
+      const container = document.getElementById("report-view-container");
+      if (!container || !activeReportData) return;
+
+      if (activeTab === "llm") {
+        if (activeReportData.llm_report) {
+          container.innerText = activeReportData.llm_report;
+        } else {
+          container.innerText = `[OFFLINE FALLBACK — OLLAMA NOT REACHABLE]\n\n${activeReportData.deterministic_report}`;
+        }
+      } else if (activeTab === "det") {
+        container.innerText = activeReportData.deterministic_report;
+      } else if (activeTab === "prompt") {
+        container.innerText = activeReportData.prompt;
+      }
+    };
+
+    runBtn?.addEventListener("click", executeReview);
+
+    // Tab buttons
+    const btnLlm = document.getElementById("tab-llm-report");
+    const btnDet = document.getElementById("tab-det-report");
+    const btnPrompt = document.getElementById("tab-prompt");
+
+    btnLlm?.addEventListener("click", () => {
+      activeTab = "llm";
+      btnLlm.className = "btn btn-sm btn-primary";
+      btnDet.className = "btn btn-sm btn-secondary";
+      btnPrompt.className = "btn btn-sm btn-secondary";
+      renderReportView();
+    });
+
+    btnDet?.addEventListener("click", () => {
+      activeTab = "det";
+      btnLlm.className = "btn btn-sm btn-secondary";
+      btnDet.className = "btn btn-sm btn-primary";
+      btnPrompt.className = "btn btn-sm btn-secondary";
+      renderReportView();
+    });
+
+    btnPrompt?.addEventListener("click", () => {
+      activeTab = "prompt";
+      btnLlm.className = "btn btn-sm btn-secondary";
+      btnDet.className = "btn btn-sm btn-secondary";
+      btnPrompt.className = "btn btn-sm btn-primary";
+      renderReportView();
+    });
+
+    // Copy to clipboard
+    document.getElementById("btn-copy-report")?.addEventListener("click", () => {
+      const text = document.getElementById("report-view-container")?.innerText;
+      if (text) {
+        navigator.clipboard.writeText(text);
+        alert("Forensic Report copied to clipboard!");
+      }
+    });
+
+    // Run automatically on first view load
+    setTimeout(executeReview, 300);
+  }
+
 
   /* -------------------------------------------------------------------------- */
   /* 12. IMMUTABLE AUDIT TRAIL SCREEN                                           */

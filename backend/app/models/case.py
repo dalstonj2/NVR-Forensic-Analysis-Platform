@@ -29,7 +29,7 @@ class Case(Base):
 
     # Relationships
     evidence_items = relationship("EvidenceItem", back_populates="case", cascade="all, delete-orphan")
-    audit_logs = relationship("AuditLog", back_populates="case", cascade="all, delete-orphan")
+    audit_logs = relationship("AuditLog", back_populates="case")
 
     def __repr__(self) -> str:
         return f"<Case(case_number='{self.case_number}', title='{self.title}')>"

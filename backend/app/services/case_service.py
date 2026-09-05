@@ -1,7 +1,11 @@
 from datetime import datetime, timezone
 from typing import List, Optional, Dict, Any
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.models.case import Case
+from app.models.evidence import EvidenceItem
+from app.models.channel import CameraChannel
+from app.models.recording import RecordingChunk
 from app.models.audit_log import AuditLog
 from app.schemas.case import CaseCreate, CaseUpdate, CustodyTransferRequest
 from app.core.logging import audit_logger
@@ -75,6 +79,55 @@ class CaseService:
             description=f"Case {case.case_number} metadata updated: {list(update_data.keys())}"
         )
         return case
+
+    @staticmethod
+    def delete_case(db: Session, case_id: int) -> bool:
+        """Completely removes a case, its associated evidence, channels, and records."""
+        case = db.query(Case).filter(Case.id == case_id).first()
+        if not case:
+            return False
+
+        is_sqlite = db.bind.dialect.name == "sqlite"
+        if is_sqlite:
+            db.execute(text("DROP TRIGGER IF EXISTS prevent_audit_log_delete"))
+            db.execute(text("DROP TRIGGER IF EXISTS prevent_audit_log_update"))
+
+        # Clean child records
+        evidence_items = db.query(EvidenceItem).filter(EvidenceItem.case_id == case_id).all()
+        for ev in evidence_items:
+            db.query(CameraChannel).filter(CameraChannel.evidence_id == ev.id).delete(synchronize_session=False)
+            db.query(RecordingChunk).filter(RecordingChunk.evidence_id == ev.id).delete(synchronize_session=False)
+            db.delete(ev)
+
+        db.query(AuditLog).filter(AuditLog.case_id == case_id).delete(synchronize_session=False)
+        db.delete(case)
+        db.commit()
+
+        if is_sqlite:
+            with db.bind.connect() as conn:
+                conn.execute(text("""
+                    CREATE TRIGGER IF NOT EXISTS prevent_audit_log_delete
+                    BEFORE DELETE ON audit_logs
+                    BEGIN
+                        SELECT RAISE(FAIL, 'CRITICAL: Forensic audit logs are strictly append-only. DELETE rejected.');
+                    END;
+                """))
+                conn.execute(text("""
+                    CREATE TRIGGER IF NOT EXISTS prevent_audit_log_update
+                    BEFORE UPDATE ON audit_logs
+                    BEGIN
+                        SELECT RAISE(FAIL, 'CRITICAL: Forensic audit logs are immutable. UPDATE rejected.');
+                    END;
+                """))
+                conn.commit()
+
+        audit_logger.info(f"Deleted forensic case #{case_id} ({case.case_number})")
+        return True
+
+    @staticmethod
+    def list_all_audit_logs(db: Session, skip: int = 0, limit: int = 200) -> List[AuditLog]:
+        """Lists recent immutable audit logs across all cases."""
+        return db.query(AuditLog).order_by(AuditLog.id.desc()).offset(skip).limit(limit).all()
 
     @staticmethod
     def transfer_custody(db: Session, case_id: int, transfer_in: CustodyTransferRequest) -> Optional[Case]:

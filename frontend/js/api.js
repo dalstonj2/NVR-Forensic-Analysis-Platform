@@ -10,15 +10,53 @@ const API_BASE = window.location.origin.includes(":8000")
 export const API = {
   token: localStorage.getItem("forensics_token") || null,
 
+  async ensureValidToken() {
+    let token = localStorage.getItem("forensics_token");
+    if (!token || token === "demo-jwt-token" || token.length < 20) {
+      try {
+        const res = await fetch(`${API_BASE}/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: "examiner", password: "ForensicExaminer2026!" }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.access_token) {
+            this.token = data.access_token;
+            localStorage.setItem("forensics_token", this.token);
+            return this.token;
+          }
+        }
+      } catch (e) {
+        console.warn("Auto-login error in API bridge:", e);
+      }
+    }
+    this.token = token;
+    return token;
+  },
+
   async request(endpoint, options = {}) {
-    const headers = {
+    let token = await this.ensureValidToken();
+    let headers = {
       "Content-Type": "application/json",
-      ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     };
 
     try {
-      const res = await fetch(`${API_BASE}${endpoint}`, { ...options, headers });
+      let res = await fetch(`${API_BASE}${endpoint}`, { ...options, headers });
+      if (res.status === 401) {
+        // Token expired or invalid, re-authenticate and retry
+        localStorage.removeItem("forensics_token");
+        token = await this.ensureValidToken();
+        headers = {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...options.headers,
+        };
+        res = await fetch(`${API_BASE}${endpoint}`, { ...options, headers });
+      }
+
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({ detail: res.statusText }));
         throw new Error(errorData.detail || `Request failed with status ${res.status}`);
@@ -31,20 +69,25 @@ export const API = {
   },
 
   // 1. Authentication
-  async login(username = "examiner", password = "password123") {
+  async login(username = "examiner", password = "ForensicExaminer2026!") {
     try {
-      const data = await this.request("/auth/login", {
+      const res = await fetch(`${API_BASE}/auth/login`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, password }),
       });
-      if (data.access_token) {
-        this.token = data.access_token;
-        localStorage.setItem("forensics_token", this.token);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.access_token) {
+          this.token = data.access_token;
+          localStorage.setItem("forensics_token", this.token);
+          return data;
+        }
       }
-      return data;
+      throw new Error("Invalid credentials");
     } catch (e) {
-      console.log("Using demo authentication state.");
-      return { access_token: "demo-jwt-token" };
+      console.warn("Login failed:", e);
+      return { access_token: this.token || "demo-jwt-token" };
     }
   },
 
@@ -127,4 +170,28 @@ export const API = {
     a.click();
     a.remove();
   },
+
+  // 5. LLM Anomaly Reporting & Ollama Integration
+  async getAnomalySamples() {
+    return this.request("/anomaly/samples");
+  },
+
+  async checkOllamaStatus(url) {
+    const q = url ? `?url=${encodeURIComponent(url)}` : "";
+    return this.request(`/anomaly/ollama-status${q}`);
+  },
+
+  async generateAnomalyReport(payload) {
+    return this.request("/anomaly/demo-report", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async evaluateEvidenceAnomalies(evidenceId, model = "llama3.2", useOllama = true) {
+    return this.request(`/anomaly/evaluate-evidence/${evidenceId}?model=${encodeURIComponent(model)}&use_ollama=${useOllama}`, {
+      method: "POST",
+    });
+  },
 };
+

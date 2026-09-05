@@ -1,14 +1,18 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>DVR/NVR Forensic Analysis Workstation — Section 63 BSA / ISO 27037</title>
-  <meta name="description" content="Professional Multi-Vendor DVR/NVR Forensic Analysis, Stream Extraction, Deleted Video Recovery, Multi-Camera Timeline & Auditable Reporting.">
-  
+  <meta name="description"
+    content="Professional Multi-Vendor DVR/NVR Forensic Analysis, Stream Extraction, Deleted Video Recovery, Multi-Camera Timeline & Auditable Reporting.">
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    rel="stylesheet">
 
   <style>
     /* ==========================================================================
@@ -54,7 +58,9 @@
       --shadow-purple-glow: 0 0 25px rgba(139, 92, 246, 0.25);
     }
 
-    *, *::before, *::after {
+    *,
+    *::before,
+    *::after {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
@@ -81,7 +87,7 @@
       content: '';
       position: fixed;
       inset: 0;
-      background-image: 
+      background-image:
         radial-gradient(circle at 10% 15%, rgba(139, 92, 246, 0.08) 0%, transparent 45%),
         radial-gradient(circle at 90% 85%, rgba(6, 182, 212, 0.06) 0%, transparent 45%),
         radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.01) 0%, transparent 60%);
@@ -232,6 +238,7 @@
       cursor: pointer;
       transition: all 0.2s ease;
     }
+
     .icon-btn-pill:hover {
       color: var(--text-main);
       border-color: var(--border-card-hover);
@@ -251,14 +258,17 @@
       .bento-master-grid {
         grid-template-columns: 300px minmax(0, 1fr);
       }
+
       .right-action-col {
         grid-column: span 2;
       }
     }
+
     @media (max-width: 860px) {
       .bento-master-grid {
         grid-template-columns: 1fr;
       }
+
       .right-action-col {
         grid-column: span 1;
       }
@@ -275,6 +285,7 @@
       position: relative;
       transition: border-color 0.2s ease;
     }
+
     .bento-box:hover {
       border-color: var(--border-card-hover);
     }
@@ -385,12 +396,27 @@
     }
 
     @keyframes floatOrb {
-      0%, 100% { transform: translateY(0px) scale(1); }
-      50% { transform: translateY(-5px) scale(1.02); }
+
+      0%,
+      100% {
+        transform: translateY(0px) scale(1);
+      }
+
+      50% {
+        transform: translateY(-5px) scale(1.02);
+      }
     }
+
     @keyframes floatSatellite {
-      0%, 100% { transform: translateY(0px) rotate(0deg); }
-      50% { transform: translateY(-3px) rotate(10deg); }
+
+      0%,
+      100% {
+        transform: translateY(0px) rotate(0deg);
+      }
+
+      50% {
+        transform: translateY(-3px) rotate(10deg);
+      }
     }
 
     .orb-toggle-segmented {
@@ -417,6 +443,7 @@
       cursor: pointer;
       transition: all 0.2s ease;
     }
+
     .orb-toggle-btn.active {
       background: var(--bg-pill);
       color: var(--text-main);
@@ -496,6 +523,7 @@
       width: 100%;
       height: 36px;
     }
+
     .custom-input-field:focus {
       border-color: var(--accent-purple);
     }
@@ -529,6 +557,7 @@
       transition: all 0.2s ease;
       text-decoration: none;
     }
+
     .primary-action-pill-btn:hover {
       transform: translateY(-1px);
       box-shadow: 0 6px 22px rgba(124, 58, 237, 0.55);
@@ -576,6 +605,7 @@
       font-size: 10px;
       text-decoration: none;
     }
+
     .action-square-btn:hover {
       background: var(--bg-card-hover);
       color: var(--text-main);
@@ -604,6 +634,7 @@
       padding: 8px 0;
       border-bottom: 1px solid var(--border-subtle);
     }
+
     .avatar-item-row:last-child {
       border-bottom: none;
     }
@@ -633,6 +664,7 @@
       color: var(--text-muted);
       cursor: pointer;
     }
+
     .pill-action-tag:hover {
       color: var(--text-main);
       border-color: var(--border-card-hover);
@@ -644,6 +676,7 @@
       border-collapse: collapse;
       font-size: 12px;
     }
+
     .table-clean th {
       padding: 10px 12px;
       font-size: 10.5px;
@@ -654,11 +687,13 @@
       border-bottom: 1px solid var(--border-subtle);
       text-align: left;
     }
+
     .table-clean td {
       padding: 10px 12px;
       border-bottom: 1px solid var(--border-subtle);
       color: var(--text-main);
     }
+
     .table-clean tr:hover td {
       background: var(--bg-card-hover);
     }
@@ -674,39 +709,251 @@
       text-transform: uppercase;
       white-space: nowrap;
     }
+
     .badge-emerald {
       background: rgba(16, 185, 129, 0.1);
       border: 1px solid rgba(16, 185, 129, 0.3);
       color: var(--accent-emerald);
     }
+
     .badge-purple {
       background: rgba(139, 92, 246, 0.1);
       border: 1px solid rgba(139, 92, 246, 0.3);
       color: var(--accent-purple);
     }
+
     .badge-amber {
       background: rgba(245, 158, 11, 0.1);
       border: 1px solid rgba(245, 158, 11, 0.3);
       color: var(--accent-amber);
     }
+
     .badge-crimson {
       background: rgba(239, 68, 68, 0.1);
       border: 1px solid rgba(239, 68, 68, 0.3);
       color: var(--accent-crimson);
     }
 
+    /* Common Button & Tag Classes */
+    .pill-action-tag {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border-pill);
+      color: var(--text-main);
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .pill-action-tag:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: var(--border-card-hover);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: var(--radius-md);
+      font-size: 12px;
+      font-weight: 600;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      border: none;
+      transition: all 0.2s ease;
+      text-decoration: none;
+    }
+
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 11px;
+      border-radius: var(--radius-sm);
+    }
+
+    .btn-primary {
+      background: var(--accent-purple-gradient);
+      color: #ffffff;
+      box-shadow: 0 2px 10px rgba(124, 58, 237, 0.35);
+    }
+
+    .btn-primary:hover {
+      box-shadow: 0 4px 16px rgba(124, 58, 237, 0.55);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background: var(--bg-input);
+      border: 1px solid var(--border-card);
+      color: var(--text-main);
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-card-hover);
+    }
+
+    .btn-success {
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: var(--accent-emerald);
+    }
+
+    .btn-success:hover {
+      background: rgba(16, 185, 129, 0.25);
+    }
+
+    .dropzone-file-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      font-size: 11.5px;
+      font-weight: 600;
+      background: rgba(139, 92, 246, 0.15);
+      border: 1px solid rgba(139, 92, 246, 0.35);
+      color: var(--text-accent);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .dropzone-file-btn:hover {
+      background: rgba(139, 92, 246, 0.25);
+      color: #ffffff;
+    }
+
+    .btn-upload-submit {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--accent-purple-gradient);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: var(--radius-md);
+      padding: 10px 16px;
+      color: #fff;
+      font-weight: 700;
+      font-size: 12.5px;
+      cursor: pointer;
+      box-shadow: 0 4px 16px rgba(124, 58, 237, 0.35);
+      transition: all 0.2s ease;
+    }
+
+    .btn-upload-submit:hover {
+      box-shadow: 0 6px 20px rgba(124, 58, 237, 0.55);
+      transform: translateY(-1px);
+    }
+
+    /* Badges & Tables */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: var(--radius-pill);
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .badge-open {
+      background: rgba(59, 130, 246, 0.12);
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      color: #60a5fa;
+    }
+
+    .badge-verified {
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: var(--accent-emerald);
+    }
+
+    .badge-attention {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      color: var(--accent-amber);
+    }
+
+    .badge-critical {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: var(--accent-crimson);
+    }
+
+    .badge-carved {
+      background: rgba(168, 85, 247, 0.12);
+      border: 1px solid rgba(168, 85, 247, 0.3);
+      color: #c084fc;
+    }
+
+    .forensic-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .forensic-table th {
+      padding: 10px 12px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid var(--border-subtle);
+      text-align: left;
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .forensic-table td {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-main);
+    }
+
+    .forensic-table tr:hover td {
+      background: var(--bg-card-hover);
+    }
+
+    .mono-cell {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+
     /* Views */
     .view-panel {
       display: none;
+      width: 100%;
       animation: fadeIn 0.2s ease forwards;
     }
+
     .view-panel.active-panel {
-      display: block;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
     }
 
     @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(4px); }
-      to { opacity: 1; transform: translateY(0); }
+      from {
+        opacity: 0;
+        transform: translateY(4px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
     }
 
     /* Modal */
@@ -720,9 +967,11 @@
       align-items: center;
       justify-content: center;
     }
+
     .modal-overlay-custom.show {
       display: flex;
     }
+
     .modal-bento-dialog {
       background: var(--bg-card);
       border: 1px solid var(--border-card);
@@ -735,6 +984,7 @@
   </style>
   <link rel="stylesheet" href="css/evidence.css" />
 </head>
+
 <body>
 
   <div id="workstation-app">
@@ -745,47 +995,78 @@
         <!-- Capsule Nav Group -->
         <div class="nav-pills-cluster">
           <button class="nav-pill-btn active" data-view="dashboard" onclick="switchTab('dashboard')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="7" height="7" />
+              <rect x="14" y="3" width="7" height="7" />
+              <rect x="14" y="14" width="7" height="7" />
+              <rect x="3" y="14" width="7" height="7" />
+            </svg>
             Dashboard
           </button>
           <button class="nav-pill-btn" data-view="cases" onclick="switchTab('cases')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            </svg>
             Cases
           </button>
           <button class="nav-pill-btn" data-view="evidence" onclick="switchTab('evidence')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <ellipse cx="12" cy="5" rx="9" ry="3" />
+              <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+            </svg>
             Evidence Ingestion
           </button>
           <button class="nav-pill-btn" data-view="device-id" onclick="switchTab('device-id')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
             Device ID
           </button>
           <button class="nav-pill-btn" data-view="parser-engine" onclick="switchTab('parser-engine')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="4 17 10 11 4 5" />
+              <line x1="12" y1="19" x2="20" y2="19" />
+            </svg>
             Parser Engine
           </button>
           <button class="nav-pill-btn" data-view="recordings" onclick="switchTab('recordings')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18" />
+              <line x1="7" y1="2" x2="7" y2="22" />
+            </svg>
             Recordings
           </button>
           <button class="nav-pill-btn" data-view="timeline" onclick="switchTab('timeline')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+            </svg>
             Timeline
           </button>
           <button class="nav-pill-btn" data-view="recovery" onclick="switchTab('recovery')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path
+                d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+            </svg>
             Recovery (Carve)
           </button>
           <button class="nav-pill-btn" data-view="ai-review" onclick="switchTab('ai-review')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+            </svg>
             Assisted Review
           </button>
           <button class="nav-pill-btn" data-view="audit" onclick="switchTab('audit')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            </svg>
             Audit Trail
           </button>
           <button class="nav-pill-btn" data-view="reports" onclick="switchTab('reports')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+            </svg>
             Reports
           </button>
         </div>
@@ -793,7 +1074,10 @@
         <!-- Top Right Meta Cluster -->
         <div class="top-meta-cluster">
           <div class="meta-pill write-block">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
             READ-ONLY WRITE-BLOCK
           </div>
 
@@ -807,7 +1091,10 @@
           </div>
 
           <div class="icon-btn-pill" id="btn-open-search" title="Search Everything (Cmd+K)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
           </div>
         </div>
       </header>
@@ -816,28 +1103,34 @@
            1. VIEW: DASHBOARD (CLEANED FORENSIC BENTO BOARD)
            ==================================================================== -->
       <section class="view-panel active-panel" id="view-dashboard">
-        
+
         <!-- BENTO MASTER GRID -->
         <div class="bento-master-grid">
 
           <!-- COLUMN 1: INTEGRITY SPARKLINE & 3D REVOLVING FORENSIC SCANNER ORB -->
           <div style="display:flex; flex-direction:column; gap:16px;">
-            
+
             <!-- Sparkline Integrity Card -->
-            <div class="bento-box">
+            <div class="bento-box" id="card-evidence-integrity" style="cursor:pointer;"
+              onclick="EvidenceManager && EvidenceManager.verifyAuditChain(EvidenceManager.activeCaseId)"
+              title="Click to verify cryptographic audit trail & write-block state">
               <div class="sparkline-metric-box">
                 <div class="sparkline-icon">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    <polyline points="9 12 11 14 15 10" />
+                  </svg>
                 </div>
                 <div style="flex:1;">
                   <div style="font-size:13px; font-weight:700; color:var(--text-main);">Evidence Integrity</div>
                   <div style="font-size:11px; color:var(--text-muted);">NVMe Direct I/O</div>
-                  <div style="font-size:11px; color:var(--accent-emerald); font-weight:600; margin-top:2px;">Hardware Write-Blocked</div>
+                  <div style="font-size:11px; color:var(--accent-emerald); font-weight:600; margin-top:2px;"
+                    id="status-write-block-text">Hardware Write-Blocked</div>
                 </div>
                 <div class="sparkline-svg-wrap">
                   <svg viewBox="0 0 100 40" width="100%" height="100%" fill="none">
-                    <path d="M0 25 Q 25 10, 50 22 T 100 8" stroke="#8b5cf6" stroke-width="2.5" stroke-linecap="round"/>
-                    <path d="M0 32 Q 25 28, 50 15 T 100 20" stroke="#10b981" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M0 25 Q 25 10, 50 22 T 100 8" stroke="#8b5cf6" stroke-width="2.5" stroke-linecap="round" />
+                    <path d="M0 32 Q 25 28, 50 15 T 100 20" stroke="#10b981" stroke-width="2" stroke-linecap="round" />
                   </svg>
                 </div>
               </div>
@@ -847,11 +1140,11 @@
             <div class="orb-visual-card">
               <div class="box-header" style="width:100%;">
                 <span class="box-title" style="font-size:12px;">Bitstream Sector Scanner</span>
-                <span class="badge-pill badge-purple">LIVE BUFFER</span>
+                <span class="badge-pill badge-purple" id="scanner-buffer-badge">LIVE BUFFER</span>
               </div>
 
               <!-- 3D Floating Forensic Core Spheres -->
-              <div class="orb-stage">
+              <div class="orb-stage" id="scanner-orb-stage">
                 <div class="forensic-orb-main"></div>
                 <div class="forensic-orb-satellite-1"></div>
                 <div class="forensic-orb-satellite-2"></div>
@@ -859,19 +1152,26 @@
 
               <!-- Segmented Scan Mode Toggle -->
               <div class="orb-toggle-segmented">
-                <button class="orb-toggle-btn active" id="btn-mode-superblock" onclick="setScanMode('Superblock 0x00')">Superblock Header</button>
-                <button class="orb-toggle-btn" id="btn-mode-deepcarve" onclick="setScanMode('Deep Sector Carve')">Deep Sector Carve</button>
+                <button class="orb-toggle-btn active" id="btn-mode-superblock"
+                  onclick="setScanMode('Superblock 0x00')">Superblock Header</button>
+                <button class="orb-toggle-btn" id="btn-mode-deepcarve" onclick="setScanMode('Deep Sector Carve')">Deep
+                  Sector Carve</button>
               </div>
 
-              <div style="font-size:10.5px; color:var(--text-faint); line-height:1.4;">
+              <div style="font-size:10.5px; color:var(--text-faint); line-height:1.4;" id="scanner-status-text">
                 Hardware write-blocker active (Kernel O_RDONLY enforced).
               </div>
 
               <!-- Cryptographic Hash Readout -->
-              <div class="hash-readout-bar" id="hash-readout-container" onclick="cycleHashAlgorithm()" title="Click to cycle hash algorithm" style="cursor:pointer;">
+              <div class="hash-readout-bar" id="hash-readout-container" onclick="cycleHashAlgorithm()"
+                title="Click to cycle hash algorithm and copy to clipboard" style="cursor:pointer;">
                 <span id="readout-algo-name">TARGET SHA-256</span>
-                <span id="readout-hash-val" style="color:var(--accent-purple); font-weight:700; letter-spacing:1px;">5fbd 8bfd 0144...</span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <span id="readout-hash-val"
+                  style="color:var(--accent-purple); font-weight:700; letter-spacing:1px;">Awaiting Evidence...</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
               </div>
             </div>
 
@@ -879,33 +1179,45 @@
 
           <!-- COLUMN 2: CENTRAL FORENSIC EXAMINATION MATTER & STREAMS -->
           <div class="operation-central-box">
-            
+
             <!-- Operation Toolbar -->
             <div class="operation-toolbar-pills">
-              <div class="dropdown-pill" onclick="switchTab('device-id')">
-                <span style="color:var(--accent-purple); font-weight:600;">Dahua Technology (DHFS v4.1)</span>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+              <div class="dropdown-pill" onclick="switchTab('device-id')"
+                title="View Device Profiles & Superblock Signatures">
+                <span style="color:var(--accent-purple); font-weight:600;" id="toolbar-vendor-badge">Awaiting Evidence
+                  Ingestion</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
               </div>
 
-              <div class="dropdown-pill" onclick="switchTab('recovery')">
-                <span>Auto-Carve Mode (0xFE)</span>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+              <div class="dropdown-pill" onclick="switchTab('recovery')" title="Go to Multi-Core Bitstream Recovery">
+                <span id="toolbar-carve-badge">Carver Standby</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
               </div>
 
-              <div class="icon-btn-pill" style="margin-left:auto;" onclick="switchTab('timeline')" title="Launch Synchronized Video Grid">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              <div class="icon-btn-pill" style="margin-left:auto;" onclick="switchTab('timeline')"
+                title="Launch Synchronized Multi-Camera Video Grid">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polygon points="5 3 19 12 5 21 5 3" />
+                </svg>
               </div>
             </div>
 
             <!-- Case Title & Lead Examiner Details -->
             <div class="custom-input-group">
               <label class="custom-input-label">Active Investigation Case</label>
-              <input type="text" class="custom-input-field" id="input-active-case" placeholder="No Case Selected — Enter Case Number or Select Below" />
+              <input type="text" class="custom-input-field" id="input-active-case"
+                placeholder="No Case Selected — Enter Case Number or Select Below" />
             </div>
 
             <div class="custom-input-group">
               <label class="custom-input-label">Target Forensic Disk Image & Physical Range</label>
-              <input type="text" class="custom-input-field" id="input-target-disk" style="font-family:var(--font-mono); color:var(--accent-cyan);" placeholder="/path/to/evidence_disk.dd [LBA Range]" />
+              <input type="text" class="custom-input-field" id="input-target-disk"
+                style="font-family:var(--font-mono); color:var(--accent-cyan);"
+                placeholder="/path/to/evidence_disk.dd [LBA Range]" />
             </div>
 
             <!-- Tri-Spec Meta Row -->
@@ -917,7 +1229,8 @@
 
               <div class="custom-input-group">
                 <label class="custom-input-label">Hash Algorithm Standard</label>
-                <select class="custom-input-field" id="select-hash-algo" onchange="onHashAlgoSelect(this.value)" style="color:var(--accent-emerald); font-weight:600; cursor:pointer; font-size:11.5px;">
+                <select class="custom-input-field" id="select-hash-algo" onchange="onHashAlgoSelect(this.value)"
+                  style="color:var(--accent-emerald); font-weight:600; cursor:pointer; font-size:11.5px;">
                   <option value="SHA256">SHA-256 (NIST FIPS 180-4 / Court Standard)</option>
                   <option value="MD5">MD5 (Legacy FTK / EnCase Cross-Check)</option>
                   <option value="SHA512">SHA-512 (High-Security Military Standard)</option>
@@ -929,7 +1242,8 @@
 
               <div class="custom-input-group">
                 <label class="custom-input-label">Device Architecture</label>
-                <select class="custom-input-field" id="select-device-arch" onchange="onDeviceArchSelect(this.value)" style="color:var(--accent-purple); font-weight:600; cursor:pointer; font-size:11.5px;">
+                <select class="custom-input-field" id="select-device-arch" onchange="onDeviceArchSelect(this.value)"
+                  style="color:var(--accent-purple); font-weight:600; cursor:pointer; font-size:11.5px;">
                   <option value="DAHUA_16CH">16-CH Dahua (DHFS v4.1 / DHAV)</option>
                   <option value="HIKVISION_8CH">8-CH Hikvision (HIKFS v2.0 / HKVS)</option>
                   <option value="CPPLUS_8CH">8-CH CP Plus OEM (CP-DHFS)</option>
@@ -943,13 +1257,16 @@
             <!-- Discovered CCTV Surveillance Feeds -->
             <div style="margin-top:4px;">
               <div class="box-header" style="margin-bottom:8px;">
-                <span class="box-title" id="arch-channels-title" style="font-size:12.5px;">Indexed Camera Channels</span>
+                <span class="box-title" id="arch-channels-title" style="font-size:12.5px;">Indexed Camera
+                  Channels</span>
                 <span class="box-subtitle" id="arch-channels-subtitle">Awaiting Evidence Ingestion</span>
               </div>
 
               <div id="indexed-channels-list" style="display:flex; flex-direction:column; gap:6px;">
-                <div style="padding:16px; text-align:center; color:var(--text-muted); background:var(--bg-input); border-radius:var(--radius-md); border:1px dashed var(--border-card);">
-                  No surveillance video streams loaded. Ingest an evidence image or execute the stream parser to discover channels.
+                <div
+                  style="padding:16px; text-align:center; color:var(--text-muted); background:var(--bg-input); border-radius:var(--radius-md); border:1px dashed var(--border-card);">
+                  No surveillance video streams loaded. Ingest an evidence image or execute the stream parser to
+                  discover channels.
                 </div>
               </div>
             </div>
@@ -958,69 +1275,58 @@
 
           <!-- COLUMN 3: RIGHT PANEL (ACTION PILLS, STATS & HARDWARE LOCK) -->
           <div class="right-action-col">
-            
+
             <!-- Primary Action Pill Button -->
-            <button class="primary-action-pill-btn" onclick="switchTab('parser-engine')">
+            <button class="primary-action-pill-btn" id="btn-execute-stream-parser"
+              onclick="executeDashboardStreamParser()">
               <div style="display:flex; align-items:center; gap:10px;">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <polygon points="5 3 19 12 5 21 5 3" />
+                </svg>
                 <span>Execute Stream Parser</span>
               </div>
-              <span class="badge-pill" style="background:rgba(255,255,255,0.2); color:#fff;">READY</span>
+              <span class="badge-pill" id="badge-stream-parser-status"
+                style="background:rgba(255,255,255,0.2); color:#fff;">READY</span>
             </button>
 
             <!-- Evidence Volume Stat Card -->
             <div class="metric-status-card">
               <div class="box-header">
                 <span class="box-title" style="font-size:12px;">Evidence Processing</span>
-                <span class="badge-pill badge-emerald">NVMe ACCELERATED</span>
+                <span class="badge-pill badge-emerald" id="badge-evidence-processing">NVMe ACCELERATED</span>
               </div>
-              
+
               <div>
-                <div class="big-stat-number">0.00 GB</div>
-                <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Ready for Evidence Ingestion</div>
+                <div class="big-stat-number" id="dashboard-evidence-volume-num">0.00 GB</div>
+                <div style="font-size:11px; color:var(--text-muted); margin-top:2px;"
+                  id="dashboard-evidence-volume-sub">Ready for Evidence Ingestion</div>
               </div>
 
               <!-- Action Square Icons Grid -->
               <div class="quick-action-icons-grid">
-                <div class="action-square-btn" onclick="switchTab('cases')" title="Cases">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
+                <div class="action-square-btn" onclick="switchTab('cases')" title="Open Cases Workspace">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  </svg>
                   <span>Cases</span>
                 </div>
-                <div class="action-square-btn" onclick="switchTab('timeline')" title="Timeline">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                <div class="action-square-btn" onclick="switchTab('timeline')" title="Open Synchronized Timeline">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                  </svg>
                   <span>Timeline</span>
                 </div>
-                <div class="action-square-btn" onclick="switchTab('recovery')" title="Carver">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                <div class="action-square-btn" onclick="switchTab('recovery')" title="Open Deep Carver">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path
+                      d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                  </svg>
                   <span>Carver</span>
                 </div>
-                <div class="action-square-btn" onclick="switchTab('reports')" title="Court PDF">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
-                  <span>Report</span>
-                </div>
-              </div>
-            </div>
-
-          </div>
-
-        </div>
-
-              <!-- Action Square Icons Grid -->
-              <div class="quick-action-icons-grid">
-                <div class="action-square-btn" onclick="switchTab('cases')" title="Cases">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
-                  <span>Cases</span>
-                </div>
-                <div class="action-square-btn" onclick="switchTab('timeline')" title="Timeline">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-                  <span>Timeline</span>
-                </div>
-                <div class="action-square-btn" onclick="switchTab('recovery')" title="Carver">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-                  <span>Carver</span>
-                </div>
-                <div class="action-square-btn" onclick="switchTab('reports')" title="Court PDF">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
+                <div class="action-square-btn" onclick="switchTab('reports')" title="Generate Section 63 BSA Report">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  </svg>
                   <span>Report</span>
                 </div>
               </div>
@@ -1032,7 +1338,7 @@
 
         <!-- BOTTOM BENTO ROW -->
         <div class="bottom-bento-row">
-          
+
           <!-- Recent Case Log Card -->
           <div class="bento-box">
             <div class="box-header">
@@ -1040,11 +1346,15 @@
                 <span class="box-title">Recent Investigation Cases</span>
                 <span class="box-subtitle">Digital Evidence Bags</span>
               </div>
-              <button class="pill-action-tag" onclick="switchTab('cases')">+ New Case</button>
+              <button class="pill-action-tag" onclick="promptNewCase()">+ New Case</button>
             </div>
 
-            <div style="padding:14px; text-align:center; color:var(--text-muted); background:var(--bg-input); border-radius:var(--radius-md); border:1px dashed var(--border-card);">
-              No active forensic cases in workspace. Click <strong>+ New Case</strong> or go to <strong>Cases</strong> to initialize.
+            <div id="dashboard-recent-cases-list">
+              <div
+                style="padding:14px; text-align:center; color:var(--text-muted); background:var(--bg-input); border-radius:var(--radius-md); border:1px dashed var(--border-card);">
+                No active forensic cases in workspace. Click <strong>+ New Case</strong> or go to <strong>Cases</strong>
+                to initialize.
+              </div>
             </div>
           </div>
 
@@ -1055,10 +1365,11 @@
                 <span class="box-title">Digital Evidence Chain Seal</span>
                 <span class="box-subtitle">HMAC SHA-256 Ledger State</span>
               </div>
-              <span class="badge-pill badge-emerald">STANDBY</span>
+              <span class="badge-pill badge-emerald" id="dashboard-chain-seal-badge">STANDBY</span>
             </div>
 
-            <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px; font-family:var(--font-mono); font-size:11px; color:#a78bfa;">
+            <div id="dashboard-chain-seal-details"
+              style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px; font-family:var(--font-mono); font-size:11px; color:#a78bfa;">
               <div>STATUS: Ready for Evidence Ingestion</div>
               <div>HMAC: Hardware Write-Block Active (O_RDONLY)</div>
               <div style="color:var(--accent-emerald); margin-top:4px;">[OK] Zero-Tamper Guarantee Initialized</div>
@@ -1072,29 +1383,22 @@
                 <span class="box-title">Vendor Parser Plugins</span>
                 <span class="box-subtitle">Phase 2 Core SDK</span>
               </div>
-              <span class="badge-pill badge-emerald">5 LOADED</span>
+              <span class="badge-pill badge-emerald" id="dashboard-vendor-plugins-badge">3 LOADED</span>
             </div>
 
-            <div style="display:flex; flex-direction:column; gap:6px; font-size:11.5px;">
+            <div id="dashboard-vendor-plugins-list"
+              style="display:flex; flex-direction:column; gap:6px; font-size:11.5px;">
               <div style="display:flex; justify-content:space-between;">
                 <span>Hikvision (HIKFS/HKVS)</span>
-                <strong style="color:var(--accent-emerald);">v2.0.0</strong>
+                <strong style="color:var(--accent-emerald);">v1.0.0</strong>
               </div>
               <div style="display:flex; justify-content:space-between;">
                 <span>Dahua (DHFS/DHAV)</span>
-                <strong style="color:var(--accent-emerald);">v2.0.0</strong>
-              </div>
-              <div style="display:flex; justify-content:space-between;">
-                <span>CP Plus OEM (CPPL)</span>
-                <strong style="color:var(--accent-emerald);">v2.0.0</strong>
-              </div>
-              <div style="display:flex; justify-content:space-between;">
-                <span>Uniview / Hanwha (UNVFS)</span>
-                <strong style="color:var(--accent-emerald);">v2.0.0</strong>
+                <strong style="color:var(--accent-emerald);">v1.0.0</strong>
               </div>
               <div style="display:flex; justify-content:space-between;">
                 <span>Generic H.264/H.265 Carver</span>
-                <strong style="color:var(--accent-emerald);">v2.0.0</strong>
+                <strong style="color:var(--accent-emerald);">v1.0.0</strong>
               </div>
             </div>
           </div>
@@ -1111,34 +1415,72 @@
           <div class="box-header">
             <div>
               <span class="box-title">Forensic Case Inventory & Custody Records</span>
-              <span class="box-subtitle">Manage evidentiary chains, assigned examiners, and judicial timelines</span>
+              <span class="box-subtitle">Manage evidentiary chains, assigned examiners, and statutory judicial
+                timelines</span>
             </div>
-            <button class="primary-action-pill-btn" style="padding:6px 14px; font-size:11.5px;" onclick="promptNewCase()">
+            <button class="primary-action-pill-btn" style="padding:6px 14px; font-size:11.5px;"
+              onclick="promptNewCase()">
               + New Forensic Case
             </button>
           </div>
 
-          <div id="cases-table-container">
-            <div style="padding:32px 20px; text-align:center; color:var(--text-muted); background:var(--bg-input); border-radius:var(--radius-md); border:1px dashed var(--border-card);">
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="margin-bottom:8px; opacity:0.5;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
-              <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Forensic Cases Registered</div>
-              <div style="font-size:11.5px; max-width:400px; margin:0 auto 12px auto;">Create a new case with an official case reference and lead examiner credentials to start evidence analysis.</div>
-              <button class="pill-action-tag" style="background:var(--accent-purple); color:#fff; border:none; padding:6px 16px;" onclick="promptNewCase()">Create Case</button>
+          <!-- Filter & Search Toolbar -->
+          <div
+            style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:4px;">
+            <div style="display:flex; gap:8px; align-items:center; flex:1; max-width:400px;">
+              <input type="text" class="custom-input-field" placeholder="Search case #, FIR, examiner, station..."
+                style="font-size:12px;" />
             </div>
+            <div style="display:flex; gap:6px;">
+              <span class="badge-pill badge-emerald">0 ACTIVE CASES</span>
+              <span class="badge-pill badge-purple">SECTION 63 BSA COMPLIANT</span>
+            </div>
+          </div>
+
+          <!-- Cases Table -->
+          <div
+            style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); overflow:hidden;">
+            <table class="forensic-table">
+              <thead>
+                <tr>
+                  <th>Case Number</th>
+                  <th>Title / FIR Reference</th>
+                  <th>Lead Examiner</th>
+                  <th>Seizure Station</th>
+                  <th>Evidence Items</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="cases-table-body">
+                <tr>
+                  <td colspan="7" style="text-align:center; padding:36px; color:var(--text-muted);">
+                    <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Active
+                      Forensic Cases</div>
+                    <div style="font-size:11px;">Click <strong>+ New Forensic Case</strong> or ingest evidence to
+                      initialize an investigation ledger.</div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
 
       <!-- ====================================================================
-           3. VIEW: EVIDENCE MANAGEMENT (MEMBER 1 - PHASE 1)
+           3. VIEW: EVIDENCE MANAGEMENT
            ==================================================================== -->
       <section class="view-panel" id="view-evidence">
         <div class="evidence-management-container">
-          
+
           <!-- TASK 1: EVIDENCE UPLOAD PANEL -->
           <div class="evidence-upload-card">
             <div class="evidence-card-title">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
               <span>Add Forensic Evidence</span>
             </div>
 
@@ -1146,11 +1488,18 @@
             <div class="evidence-dropzone" id="evidence-dropzone">
               <input type="file" id="evidence-file-input" style="display:none;" />
               <div class="dropzone-icon">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
               </div>
-              <div class="dropzone-title">Drag & Drop Forensic Evidence</div>
-              <div class="dropzone-subtitle">Supported: Disk Image (.raw, .dd, .img, .e01), DVR Export or Raw Binary</div>
-              <button type="button" class="dropzone-file-btn" onclick="document.getElementById('evidence-file-input').click()">
+              <div class="dropzone-title" style="font-weight:600; font-size:13px; color:var(--text-main);">Drag & Drop
+                Forensic Evidence</div>
+              <div class="dropzone-subtitle" style="font-size:11px; color:var(--text-muted);">Supported: Disk Image
+                (.raw, .dd, .img, .bin, .001) or Block Device</div>
+              <button type="button" class="dropzone-file-btn"
+                onclick="document.getElementById('evidence-file-input').click()">
                 Select Local File
               </button>
             </div>
@@ -1158,49 +1507,61 @@
             <!-- Ingestion Form -->
             <form id="form-evidence-upload" style="display:flex; flex-direction:column; gap:12px;">
               <div class="evidence-form-group">
-                <label class="evidence-form-label">Case ID / Reference Number</label>
-                <input type="number" id="input-evidence-case-id" class="evidence-form-input" value="1" required />
+                <label class="custom-input-label">Case ID / Reference Number</label>
+                <input type="number" id="input-evidence-case-id" class="custom-input-field"
+                  placeholder="Select or enter Case ID" required />
               </div>
 
               <div class="evidence-form-group">
-                <label class="evidence-form-label">Evidence Number <span style="color:var(--accent-crimson);">*</span></label>
-                <input type="text" id="input-evidence-number" class="evidence-form-input" placeholder="e.g. EVD-001" required />
+                <label class="custom-input-label">Evidence Number <span
+                    style="color:var(--accent-crimson);">*</span></label>
+                <input type="text" id="input-evidence-number" class="custom-input-field" placeholder="e.g. EVD-001"
+                  required />
               </div>
 
               <div class="evidence-form-group">
-                <label class="evidence-form-label">Evidence File Path / Mount Point <span style="color:var(--accent-crimson);">*</span></label>
-                <input type="text" id="input-evidence-path" class="evidence-form-input mono-cell" placeholder="/evidence_mount/read_only/target_disk.raw" required />
+                <label class="custom-input-label">Evidence File Path / Mount Point <span
+                    style="color:var(--accent-crimson);">*</span></label>
+                <input type="text" id="input-evidence-path" class="custom-input-field mono-cell"
+                  placeholder="/path/to/evidence.raw or .dd" required />
               </div>
 
               <div class="evidence-form-group">
-                <label class="evidence-form-label">Examiner Intake Notes</label>
-                <textarea id="input-evidence-notes" class="evidence-form-input evidence-form-textarea" placeholder="Physical drive condition, hardware write-blocker serial, seized location..."></textarea>
+                <label class="custom-input-label">Examiner Intake Notes</label>
+                <textarea id="input-evidence-notes" class="custom-input-field" style="height:60px; resize:none;"
+                  placeholder="Hardware write-blocker serial, physical drive condition, seizure bag #..."></textarea>
               </div>
 
               <button type="submit" id="btn-submit-evidence" class="btn-upload-submit">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                <span>UPLOAD EVIDENCE</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+                <span>INGEST & HASH EVIDENCE</span>
               </button>
             </form>
           </div>
 
           <!-- RIGHT COLUMN: EVIDENCE LIST & DETAIL PANELS -->
           <div style="display:flex; flex-direction:column; gap:16px;">
-            
+
             <!-- TASK 2: EVIDENCE LIST PANEL -->
-            <div class="evidence-list-card">
+            <div class="bento-box">
               <div class="box-header">
                 <div>
                   <span class="box-title">Ingested Evidence Repository</span>
                   <span class="box-subtitle">Verified bitstream images and master physical drive handles</span>
                 </div>
-                <button class="dropzone-file-btn" style="font-size:11px;" onclick="EvidenceManager.loadCaseEvidence(EvidenceManager.activeCaseId)">
+                <button class="pill-action-tag"
+                  onclick="EvidenceManager.loadCaseEvidence(EvidenceManager.activeCaseId)">
                   🔄 Refresh List
                 </button>
               </div>
 
-              <div class="evidence-table-wrap">
-                <table class="evidence-data-table">
+              <div
+                style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); overflow:hidden;">
+                <table class="forensic-table">
                   <thead>
                     <tr>
                       <th>ID</th>
@@ -1209,22 +1570,26 @@
                       <th>SHA-256 (Baseline)</th>
                       <th>Status</th>
                       <th>Ingested At</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody id="evidence-table-body">
-                    <!-- Populated dynamically by evidence.js -->
+                    <tr>
+                      <td colspan="7" style="text-align:center; padding:36px; color:var(--text-muted);">
+                        <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No
+                          Evidence Ingested</div>
+                        <div style="font-size:11px;">Select a raw evidence file above or click a sample to ingest and
+                          verify cryptographic hashes.</div>
+                      </td>
+                    </tr>
                   </tbody>
                 </table>
               </div>
-
-              <div id="evidence-empty-state" class="evidence-empty-box">
-                No forensic evidence items registered for this case. Use the upload panel to ingest raw disk images.
-              </div>
             </div>
 
-            <!-- TASK 3 & 4: EVIDENCE DETAIL & SHA-256 INTEGRITY PANEL -->
-            <div id="evidence-detail-container" class="evidence-detail-card" style="display:none;">
-              <!-- Populated dynamically when clicking a table row -->
+            <!-- EVIDENCE DETAIL PANEL -->
+            <div id="evidence-detail-container" class="bento-box" style="display:none;">
+              <!-- Populated dynamically when clicking an evidence row -->
             </div>
 
           </div>
@@ -1240,43 +1605,77 @@
           <div class="box-header">
             <div>
               <span class="box-title">Multi-Vendor Filesystem & Signature Probe Engine</span>
-              <span class="box-subtitle">Superblock identification, magic signature scanning, and partition structure analysis</span>
+              <span class="box-subtitle">Superblock identification, magic signature scanning, and partition structure
+                analysis</span>
             </div>
             <div style="display:flex; gap:8px;">
-              <span class="badge-pill badge-emerald">PLUGINS READY</span>
+              <span class="badge-pill badge-emerald">5 PLUGINS ACTIVE</span>
             </div>
           </div>
 
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
             <!-- Left: Hex Signature Inspector -->
-            <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:16px; font-family:var(--font-mono); font-size:11.5px; color:#c084fc; line-height:1.6;">
-              <div style="color:var(--text-muted); margin-bottom:6px;">// Live Sector 0 Probe Buffer:</div>
-              <div id="live-hex-dump" style="color:var(--text-muted);">Awaiting target bitstream handle... Select or mount disk image.</div>
+            <div
+              style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:16px; font-family:var(--font-mono); font-size:11.5px; line-height:1.6;">
+              <div style="color:#a78bfa; margin-bottom:8px; font-weight:700;">// Sector 0 Superblock Live Hex Preview:
+              </div>
+              <pre id="device-hex-preview"
+                style="color:var(--text-muted); background:rgba(0,0,0,0.5); padding:10px; border-radius:4px; overflow-x:auto;">
+// Awaiting evidence ingestion...
+// Ingest a raw disk bitstream to inspect master sector superblock signatures.</pre>
+              <div id="device-matched-sig-text" style="margin-top:10px; font-size:11px; color:var(--text-muted);">
+                Status: <strong style="color:var(--text-main);">Standby (No Evidence Loaded)</strong>
+              </div>
             </div>
 
             <!-- Right: Registered Vendor Parsers List -->
-            <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:16px; font-size:12px;">
-              <strong style="color:var(--text-primary); display:block; margin-bottom:10px;">Registered Phase 2 Vendor Plugins</strong>
+            <div
+              style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:16px; font-size:12px;">
+              <strong style="color:var(--text-primary); display:block; margin-bottom:10px; font-size:13px;">Registered
+                Phase 2 Vendor Plugins</strong>
               <div style="display:flex; flex-direction:column; gap:8px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); padding:6px 10px; border-radius:4px;">
-                  <span><strong>Hikvision (HIKFS / HKVS)</strong> — v2.0.0</span>
-                  <span class="badge-pill badge-emerald">Ready [HIKF, HKVS, IFS5]</span>
+                <div
+                  style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); padding:8px 12px; border-radius:6px;">
+                  <div>
+                    <strong>Hikvision (HIKFS / HKVS)</strong>
+                    <div style="font-size:10.5px; color:var(--text-muted);">Magic: HIKF, HKVS, IFS5 (BCD Timestamps)
+                    </div>
+                  </div>
+                  <span class="badge-pill badge-emerald">READY v2.0</span>
                 </div>
-                <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); padding:6px 10px; border-radius:4px;">
-                  <span><strong>Dahua (DHFS / DHAV)</strong> — v2.0.0</span>
-                  <span class="badge-pill badge-emerald">Ready [DHFS, DHAV]</span>
+                <div
+                  style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); padding:8px 12px; border-radius:6px;">
+                  <div>
+                    <strong>Dahua (DHFS / DHAV)</strong>
+                    <div style="font-size:10.5px; color:var(--text-muted);">Magic: DHFS, DHAV (32-bit packed UTC)</div>
+                  </div>
+                  <span class="badge-pill badge-emerald">READY v2.0</span>
                 </div>
-                <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); padding:6px 10px; border-radius:4px;">
-                  <span><strong>CP Plus (CP-DHFS / OEM)</strong> — v2.0.0</span>
-                  <span class="badge-pill badge-emerald">Ready [CPPL, DHAV]</span>
+                <div
+                  style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); padding:8px 12px; border-radius:6px;">
+                  <div>
+                    <strong>CP Plus OEM (CP-DHFS)</strong>
+                    <div style="font-size:10.5px; color:var(--text-muted);">Magic: CPPL, DHAV (0xFE Deletion Carving)
+                    </div>
+                  </div>
+                  <span class="badge-pill badge-emerald">READY v2.0</span>
                 </div>
-                <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); padding:6px 10px; border-radius:4px;">
-                  <span><strong>Uniview / Hanwha (UNVFS / WST)</strong> — v2.0.0</span>
-                  <span class="badge-pill badge-emerald">Ready [UNVF, UNVS, WST1]</span>
+                <div
+                  style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); padding:8px 12px; border-radius:6px;">
+                  <div>
+                    <strong>Uniview / Hanwha (UNVFS)</strong>
+                    <div style="font-size:10.5px; color:var(--text-muted);">Magic: UNVF, UNVS, WST1 (PTS Reassembly)
+                    </div>
+                  </div>
+                  <span class="badge-pill badge-emerald">READY v2.0</span>
                 </div>
-                <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); padding:6px 10px; border-radius:4px;">
-                  <span><strong>Generic H.264/H.265 Carver</strong> — v2.0.0</span>
-                  <span class="badge-pill badge-emerald">Ready [Annex-B NAL Repair]</span>
+                <div
+                  style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); padding:8px 12px; border-radius:6px;">
+                  <div>
+                    <strong>Generic H.264/H.265 Carver</strong>
+                    <div style="font-size:10.5px; color:var(--text-muted);">Magic: 0x00000001 (SPS/PPS Repair)</div>
+                  </div>
+                  <span class="badge-pill badge-emerald">READY v2.0</span>
                 </div>
               </div>
             </div>
@@ -1292,17 +1691,37 @@
           <div class="box-header">
             <div>
               <span class="box-title">Vendor Stream Demuxer & Audio Sync Console</span>
-              <span class="box-subtitle">Packed timestamp decoding, interleaved G.711/AAC audio demuxing, and channel routing</span>
+              <span class="box-subtitle">Packed timestamp decoding, interleaved G.711/AAC audio demuxing, and channel
+                routing</span>
             </div>
-            <span class="badge-pill badge-purple">STREAM ENGINE READY</span>
+            <div style="display:flex; gap:8px;">
+              <button class="primary-action-pill-btn" style="padding:6px 14px; font-size:11.5px;"
+                onclick="switchTab('recordings')">
+                View Extracted Recordings
+              </button>
+            </div>
           </div>
 
-          <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:16px; font-family:var(--font-mono); font-size:11.5px; line-height:1.6; max-height:280px; overflow-y:auto;">
-            <div style="color:#60a5fa;">[READY] Forensic Stream Demuxer Engine online.</div>
-            <div style="color:#60a5fa;">[INFO] Write-Block Guard: Enforced O_RDONLY with kernel write protection.</div>
-            <div style="color:#a78bfa;">[INFO] Audio Demuxer: G.711u, G.711a, AAC, PCM decoders registered.</div>
-            <div style="color:#34d399;">[INFO] Bitstream Repair: SPS/PPS synthetic header injection active.</div>
-            <div style="color:var(--text-muted); margin-top:8px;">Awaiting target file selection to execute stream parsing...</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+            <!-- Terminal Output -->
+            <div id="parser-terminal-output"
+              style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:16px; font-family:var(--font-mono); font-size:11.5px; line-height:1.6; max-height:340px; overflow-y:auto; color:var(--text-muted);">
+              [STANDBY] Stream Parser idle. Ingest an evidence image and click "Execute Stream Parser" to start
+              real-time stream demuxing.
+            </div>
+
+            <!-- Stream Properties Matrix -->
+            <div
+              style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:16px;">
+              <strong style="font-size:13px; color:var(--text-main); display:block; margin-bottom:12px;">Active Channel
+                Demuxing Matrix</strong>
+              <div id="parser-matrix-container" style="display:flex; flex-direction:column; gap:8px; font-size:12px;">
+                <div
+                  style="padding:20px; text-align:center; color:var(--text-muted); background:rgba(255,255,255,0.02); border-radius:6px; border:1px dashed var(--border-card);">
+                  No active channels demuxed. Select evidence and run the parser to index streams.
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -1315,14 +1734,50 @@
           <div class="box-header">
             <div>
               <span class="box-title">Extracted Surveillance Recordings Catalog</span>
-              <span class="box-subtitle">Dual original/UTC normalized timestamps and physical sector LBA ranges</span>
+              <span class="box-subtitle">Dual original/UTC normalized timestamps, codec parameters, and physical sector
+                LBA ranges</span>
             </div>
-            <button class="pill-action-tag" onclick="switchTab('timeline')">Open Timeline Scrubber</button>
+            <button class="primary-action-pill-btn" style="padding:6px 14px; font-size:11.5px;"
+              onclick="switchTab('timeline')">
+              Open Timeline Scrubber
+            </button>
           </div>
 
-          <div style="padding:32px 20px; text-align:center; color:var(--text-muted); background:var(--bg-input); border-radius:var(--radius-md); border:1px dashed var(--border-card);">
-            <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Video Recordings Extracted Yet</div>
-            <div style="font-size:11.5px;">Run the stream parser or parallel carver against an evidence disk to populate extracted clips.</div>
+          <!-- Channel Filter Pills -->
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+            <button class="pill-action-tag" style="background:var(--accent-purple); color:#fff;">All Channels
+              (0)</button>
+            <button class="pill-action-tag" style="color:#c084fc; border-color:rgba(168,85,247,0.35);">⚡ Deleted /
+              Carved Only</button>
+          </div>
+
+          <div
+            style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); overflow:hidden;">
+            <table class="forensic-table">
+              <thead>
+                <tr>
+                  <th>Recording ID</th>
+                  <th>Channel</th>
+                  <th>Original DVR Time</th>
+                  <th>Normalized UTC Time</th>
+                  <th>Duration</th>
+                  <th>Codec / Res</th>
+                  <th>LBA Range</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="recordings-table-body">
+                <tr>
+                  <td colspan="9" style="text-align:center; padding:36px; color:var(--text-muted);">
+                    <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No
+                      Extracted Recordings Available</div>
+                    <div style="font-size:11px;">Ingest surveillance evidence and run the Parser Engine to extract
+                      channel streams.</div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
@@ -1335,15 +1790,34 @@
           <div class="box-header">
             <div>
               <span class="box-title">Synchronized Multi-Camera Video Timeline</span>
-              <span class="box-subtitle">Frame-accurate playback with PTS correlation</span>
+              <span class="box-subtitle">Frame-accurate multi-channel synchronized scrub across DVR streams with
+                real-time PTS correlation</span>
             </div>
-            <span class="badge-pill badge-purple">AWAITING STREAMS</span>
+            <div style="display:flex; gap:8px;">
+              <span class="badge-pill badge-purple" id="timeline-sync-status">STANDBY</span>
+            </div>
           </div>
 
-          <div style="padding:48px 20px; text-align:center; color:var(--text-muted); background:#000; border-radius:var(--radius-md); border:1px solid var(--border-card);">
-            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="margin-bottom:8px; opacity:0.4;"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-            <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Active Camera Feeds Available</div>
-            <div style="font-size:11.5px;">Load extracted surveillance recordings to initiate multi-channel synchronized grid playback.</div>
+          <!-- Synchronized Video Grid Preview -->
+          <div id="timeline-video-grid"
+            style="display:flex; align-items:center; justify-content:center; padding:48px; background:#000; border:1px dashed var(--border-card); border-radius:var(--radius-md); text-align:center;">
+            <div>
+              <div style="font-size:14px; font-weight:600; color:var(--text-main); margin-bottom:6px;">No Surveillance
+                Video Streams Loaded</div>
+              <div style="font-size:12px; color:var(--text-muted);">Ingest an evidence file to initialize the
+                synchronized multi-camera timeline.</div>
+            </div>
+          </div>
+
+          <!-- Scrubber Bar -->
+          <div
+            style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:14px; display:flex; flex-direction:column; gap:8px;">
+            <div style="display:flex; justify-content:space-between; font-size:11.5px;">
+              <strong style="color:var(--text-main);">Playback Scrubber: Standby</strong>
+              <span class="mono-cell" style="color:var(--text-muted);">Range: —</span>
+            </div>
+            <input type="range" min="0" max="100" value="0" disabled
+              style="width:100%; accent-color:var(--accent-purple); opacity:0.4;" />
           </div>
         </div>
       </section>
@@ -1356,13 +1830,17 @@
           <div class="box-header">
             <div>
               <span class="box-title">Multi-Core Parallel Carving & Fragment Reassembly Engine</span>
-              <span class="box-subtitle">High-throughput ProcessPool carving (>350 MB/s) with sliding overlap windows & PTS frame reassembly</span>
+              <span class="box-subtitle">High-throughput ProcessPool carving (>350 MB/s) with sliding overlap windows &
+                PTS frame reassembly</span>
             </div>
             <div style="display:flex; gap:8px;">
-              <button class="primary-action-pill-btn" style="padding:6px 14px; font-size:11.5px;" onclick="triggerParallelCarve()">
+              <button class="primary-action-pill-btn" style="padding:6px 14px; font-size:11.5px;"
+                onclick="triggerParallelCarve()">
                 ⚡ Start Multi-Core Carve (>350 MB/s)
               </button>
-              <button class="pill-action-tag" style="background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.3);" onclick="triggerQuickTriage()">
+              <button class="pill-action-tag"
+                style="background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.3);"
+                onclick="triggerQuickTriage()">
                 ⚡ On-Scene Quick 24h Triage
               </button>
             </div>
@@ -1370,19 +1848,23 @@
 
           <!-- Carver Engine Metrics Grid -->
           <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:12px;">
-            <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
+            <div
+              style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
               <span style="font-size:11px; color:var(--text-muted); display:block;">Active CPU Workers</span>
               <strong style="font-size:15px; color:#60a5fa;">8 Cores (ProcessPool)</strong>
             </div>
-            <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
+            <div
+              style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
               <span style="font-size:11px; color:var(--text-muted); display:block;">Chunk Size & Overlap</span>
               <strong style="font-size:15px; color:#c084fc;">32 MB / 64 KB Overlap</strong>
             </div>
-            <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
+            <div
+              style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
               <span style="font-size:11px; color:var(--text-muted); display:block;">Carver Architecture</span>
               <strong style="font-size:15px; color:var(--accent-emerald);">Lock-Free Streaming</strong>
             </div>
-            <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
+            <div
+              style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
               <span style="font-size:11px; color:var(--text-muted); display:block;">SPS/PPS Header Repair</span>
               <strong style="font-size:15px; color:var(--accent-emerald);">Active (Auto-Synthesized)</strong>
             </div>
@@ -1393,13 +1875,38 @@
           <div class="box-header">
             <div>
               <span class="box-title">Unallocated Sector & Fragmented Stream Candidates</span>
-              <span class="box-subtitle">Deep byte recovery with PTS continuity correlation across non-contiguous sectors</span>
+              <span class="box-subtitle">Deep byte recovery with PTS continuity correlation across non-contiguous
+                sectors</span>
             </div>
-            <span class="badge-pill badge-purple">QUEUE EMPTY</span>
+            <span class="badge-pill badge-purple">0 RECOVERED FRAGMENTS</span>
           </div>
 
-          <div style="padding:28px 20px; text-align:center; color:var(--text-muted); background:var(--bg-input); border-radius:var(--radius-md); border:1px dashed var(--border-card);">
-            No carved stream fragments in queue. Dispatch the carver above to scan raw disk sectors.
+          <div
+            style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); overflow:hidden;">
+            <table class="forensic-table">
+              <thead>
+                <tr>
+                  <th>Candidate ID</th>
+                  <th>Sector Range (LBA)</th>
+                  <th>Carve Method</th>
+                  <th>Confidence</th>
+                  <th>Inferred Channel</th>
+                  <th>Time Span (UTC)</th>
+                  <th>Examiner Decision</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="recovery-candidates-body">
+                <tr>
+                  <td colspan="8" style="text-align:center; padding:36px; color:var(--text-muted);">
+                    <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Carved
+                      Video Candidates</div>
+                    <div style="font-size:11px;">Specify a raw disk image target handle and click <strong>⚡ Start
+                        Multi-Core Carve</strong> to scan unallocated sectors.</div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
@@ -1408,46 +1915,129 @@
            9. VIEW: ASSISTED EVENT REVIEW & TAMPER ANOMALY DETECTOR
            ==================================================================== -->
       <section class="view-panel" id="view-ai-review">
+        <!-- AI & Ollama Anomaly Intelligence Suite -->
         <div class="bento-box" style="margin-bottom:16px;">
           <div class="box-header">
             <div>
-              <span class="box-title">Automated Forensic Tamper & Anomaly Detection Suite</span>
-              <span class="box-subtitle">Timestamp gap analysis, backward clock loops, GOP splice detection, and Shannon entropy zero-wipe scanner</span>
+              <span class="box-title">AI-Assisted Forensic Anomaly Intelligence & Report Engine</span>
+              <span class="box-subtitle">Offline explainable LLM reasoning via local Ollama & deterministic rule checks
+                (Section 63 BSA / ISO 27037 compliant)</span>
             </div>
-            <span class="badge-pill badge-emerald">SYSTEM NOMINAL</span>
+            <span id="static-ollama-badge" class="badge-pill badge-purple">AI REASONING ENGINE</span>
+          </div>
+
+          <!-- Controls -->
+          <div
+            style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:14px; margin-bottom:14px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
+            <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
+              <div>
+                <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">EVIDENCE CASE
+                  / SYNTHETIC SAMPLE</label>
+                <select id="static-select-sample" class="custom-input-field"
+                  style="font-size:12px; padding:6px 10px; min-width:260px;">
+                  <option value="0">Sample 1: Hikvision (Hash Mismatch & Gaps)</option>
+                  <option value="1">Sample 2: Dahua DHFS (Deleted Video Carved)</option>
+                  <option value="2">Sample 3: Corrupted Stream (Timeline Overlaps)</option>
+                </select>
+              </div>
+
+              <div>
+                <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">OLLAMA
+                  MODEL</label>
+                <input type="text" id="static-model-input" class="custom-input-field" value="llama3.2"
+                  style="font-size:12px; padding:6px 10px; width:130px;" />
+              </div>
+            </div>
+
+            <div>
+              <button class="pill-action-tag"
+                style="background:var(--accent-purple-gradient); color:white; border:none; padding:8px 16px; font-weight:600; cursor:pointer;"
+                onclick="runStaticAiReview()">
+                ⚡ Run AI Anomaly Review
+              </button>
+            </div>
+          </div>
+
+          <!-- Anomaly & Report Display -->
+          <div style="display:grid; grid-template-columns:1fr 1.2fr; gap:14px;">
+            <div
+              style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:14px;">
+              <strong style="font-size:12.5px; color:var(--text-main); display:block; margin-bottom:8px;">Detected
+                Rule-Based Anomalies</strong>
+              <div id="static-anomalies-list"
+                style="display:flex; flex-direction:column; gap:8px; max-height:400px; overflow-y:auto;">
+                <div
+                  style="padding:16px; text-align:center; color:var(--text-muted); border:1px dashed var(--border-card); border-radius:4px; font-size:11.5px;">
+                  Click <strong>"Run AI Anomaly Review"</strong> to trigger the explainable forensic evaluation.
+                </div>
+              </div>
+            </div>
+
+            <div
+              style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:14px; display:flex; flex-direction:column;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <strong style="font-size:12.5px; color:var(--text-main);">Court-Admissible AI Briefing</strong>
+                <span id="static-report-status" style="font-size:10.5px; color:var(--text-accent);">READY</span>
+              </div>
+              <pre id="static-report-output"
+                style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:4px; padding:12px; font-family:var(--font-mono); font-size:11px; line-height:1.5; color:var(--text-main); max-height:380px; overflow-y:auto; white-space:pre-wrap;">Select a case and click Run AI Anomaly Review to generate the summary.</pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tamper Anomalies & Clock Drift -->
+        <div class="bento-box" style="margin-bottom:16px;">
+          <div class="box-header">
+            <div>
+              <span class="box-title">Stream Integrity & True-Time Drift Calibration</span>
+              <span class="box-subtitle">Compensate for RTC hardware clock skew and verify frame GOP transitions</span>
+            </div>
           </div>
 
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:14px;">
             <!-- Tamper Anomalies Table -->
-            <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:16px;">
-              <strong style="font-size:13px; color:var(--text-main); display:block; margin-bottom:8px;">Stream Integrity Anomaly Monitor</strong>
-              <div style="padding:16px; text-align:center; color:var(--text-muted); border-radius:4px; border:1px dashed var(--border-card);">
+            <div
+              style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:16px;">
+              <strong style="font-size:13px; color:var(--text-main); display:block; margin-bottom:8px;">Stream Integrity
+                Anomaly Monitor</strong>
+              <div
+                style="padding:16px; text-align:center; color:var(--text-muted); border-radius:4px; border:1px dashed var(--border-card);">
                 No anomalies detected. Ingest or select a stream to analyze for timestamp gaps or clock loops.
               </div>
             </div>
 
             <!-- True Time RTC Clock Drift Calibrator -->
-            <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:16px;">
-              <strong style="font-size:13px; color:#60a5fa; display:block; margin-bottom:8px;">🕒 True Time RTC Drift Calibration</strong>
-              <p style="font-size:11.5px; color:var(--text-muted); margin-bottom:10px;">Compensate for dead DVR CMOS batteries or clock manipulation using a known witness event.</p>
-              
+            <div
+              style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:16px;">
+              <strong style="font-size:13px; color:#60a5fa; display:block; margin-bottom:8px;">🕒 True Time RTC Drift
+                Calibration</strong>
+              <p style="font-size:11.5px; color:var(--text-muted); margin-bottom:10px;">Compensate for dead DVR CMOS
+                batteries or clock manipulation using a known witness event.</p>
+
               <div style="display:flex; gap:8px; margin-bottom:8px;">
-                <input type="text" class="custom-input-field" id="input-dvr-anchor" placeholder="DVR Time: YYYY-MM-DD HH:MM:SS" style="font-size:11.5px;" />
-                <input type="text" class="custom-input-field" id="input-true-anchor" placeholder="Real World: YYYY-MM-DD HH:MM:SS" style="font-size:11.5px;" />
+                <input type="text" class="custom-input-field" id="input-dvr-anchor"
+                  placeholder="DVR Time: YYYY-MM-DD HH:MM:SS" style="font-size:11.5px;" />
+                <input type="text" class="custom-input-field" id="input-true-anchor"
+                  placeholder="Real World: YYYY-MM-DD HH:MM:SS" style="font-size:11.5px;" />
               </div>
-              <button class="pill-action-tag" style="background:#2563eb; color:white; border:none; width:100%; padding:7px;" onclick="applyDriftSync()">
+              <button class="pill-action-tag"
+                style="background:#2563eb; color:white; border:none; width:100%; padding:7px;"
+                onclick="applyDriftSync()">
                 Sync Dual-Timestamps
               </button>
             </div>
           </div>
 
           <!-- Shannon Entropy Visual Map -->
-          <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:16px;">
+          <div
+            style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:16px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
               <strong style="font-size:12.5px;">Anti-Forensic Sector Entropy Map (Zero-Wipe Detection)</strong>
-              <span style="font-size:11px; color:var(--text-muted);">Scanning unallocated sectors for 0x00 wipe signatures (dd / DBAN)</span>
+              <span style="font-size:11px; color:var(--text-muted);">Scanning unallocated sectors for 0x00 wipe
+                signatures (dd / DBAN)</span>
             </div>
-            <div style="display:flex; gap:3px; height:24px; background:#0f172a; border-radius:4px; padding:3px; overflow:hidden;">
+            <div
+              style="display:flex; gap:3px; height:24px; background:#0f172a; border-radius:4px; padding:3px; overflow:hidden;">
               <div style="flex:1; background:#10b981;" title="Entropy Scan Standby"></div>
             </div>
             <div style="display:flex; gap:16px; font-size:11px; margin-top:8px; color:var(--text-muted);">
@@ -1467,24 +2057,58 @@
           <div class="box-header">
             <div>
               <span class="box-title">Immutable Chain of Custody & Hardware Protection Guard</span>
-              <span class="box-subtitle">OS-level mount flag protection (MS_RDONLY) and cryptographic Merkle custody verification</span>
+              <span class="box-subtitle">OS-level mount flag protection (MS_RDONLY) and cryptographic Merkle custody
+                verification</span>
             </div>
             <div style="display:flex; gap:8px;">
-              <span class="badge-pill badge-emerald">HARDWARE WRITE-BLOCKER ACTIVE</span>
-              <span class="badge-pill badge-purple">MERKLE TREE READY</span>
+              <button class="pill-action-tag" onclick="EvidenceManager.loadAuditLogs()">
+                🔄 Refresh Ledger
+              </button>
+              <button class="pill-action-tag"
+                style="background:rgba(139,92,246,0.15); color:#a78bfa; border:1px solid rgba(139,92,246,0.3);"
+                onclick="EvidenceManager.verifyAuditChain(EvidenceManager.activeCaseId || 1)">
+                ⛓️ Verify Chain
+              </button>
+              <span class="badge-pill badge-emerald">WRITE-BLOCKER ACTIVE</span>
+              <span class="badge-pill badge-purple">HMAC-SHA256 CHAINED</span>
             </div>
           </div>
 
-          <div style="background:rgba(59,130,246,0.08); border:1px solid rgba(59,130,246,0.25); border-radius:var(--radius-md); padding:12px; font-size:12px; margin-bottom:14px;">
+          <div
+            style="background:rgba(59,130,246,0.08); border:1px solid rgba(59,130,246,0.25); border-radius:var(--radius-md); padding:12px; font-size:12px; margin-bottom:14px;">
             <strong style="color:#60a5fa;">Standalone Air-Gapped Verification Tool for Judicial Presentation</strong>
-            <p style="color:var(--text-muted); margin:4px 0 6px 0;">Verify raw disk image hashes and Merkle proofs on air-gapped lab machines without running web servers:</p>
-            <code style="background:var(--bg-input); padding:4px 8px; border-radius:4px; color:#a78bfa; font-family:var(--font-mono); font-size:11px; display:inline-block;">
+            <p style="color:var(--text-muted); margin:4px 0 6px 0;">Verify raw disk image hashes and Merkle proofs on
+              air-gapped lab machines without running web servers:</p>
+            <code
+              style="background:var(--bg-input); padding:4px 8px; border-radius:4px; color:#a78bfa; font-family:var(--font-mono); font-size:11px; display:inline-block;">
               python -m app.cli.verify_evidence /path/to/evidence.raw --check-merkle
             </code>
           </div>
 
-          <div style="padding:24px 20px; text-align:center; color:var(--text-muted); background:var(--bg-input); border-radius:var(--radius-md); border:1px dashed var(--border-card);">
-            Chain of custody initialized. Actions performed in this session are cryptographically signed.
+          <div
+            style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); overflow:hidden;">
+            <table class="forensic-table">
+              <thead>
+                <tr>
+                  <th>Seq #</th>
+                  <th>Action Code</th>
+                  <th>Actor / Examiner</th>
+                  <th>Timestamp (UTC)</th>
+                  <th>Evidence Item</th>
+                  <th>Integrity Proof</th>
+                </tr>
+              </thead>
+              <tbody id="audit-trail-body">
+                <tr>
+                  <td colspan="6" style="text-align:center; padding:36px; color:var(--text-muted);">
+                    <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Chain of
+                      Custody Entries</div>
+                    <div style="font-size:11px;">Cryptographic audit log events (HMAC-SHA256 chained) will record here
+                      upon evidence intake and verification.</div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
@@ -1497,45 +2121,60 @@
           <div class="box-header">
             <div>
               <span class="box-title">Section 63 Bharatiya Sakshya Adhiniyam (BSA, 2023) Report Generator</span>
-              <span class="box-subtitle">Court-admissible PDF & HTML certificate with dynamic Cryptographic QR Code verification receipt</span>
+              <span class="box-subtitle">Court-admissible PDF & HTML certificate with dynamic Cryptographic QR Code
+                verification receipt</span>
             </div>
             <div style="display:flex; gap:8px;">
-              <button class="primary-action-pill-btn" style="padding:6px 16px; font-size:12px;" onclick="downloadSection63PDF()">
+              <button class="primary-action-pill-btn" style="padding:6px 16px; font-size:12px;"
+                onclick="downloadSection63PDF()">
                 ⚡ Download Section 63 BSA PDF Certificate
               </button>
-              <button class="pill-action-tag" style="background:#334155; color:white; border:none;" onclick="downloadSection63HTML()">
+              <button class="pill-action-tag" style="background:#334155; color:white; border:none;"
+                onclick="downloadSection63HTML()">
                 Export HTML
               </button>
             </div>
           </div>
 
           <!-- Legal Certificate Card -->
-          <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:16px;">
+          <div
+            style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:16px;">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
               <div>
-                <strong style="font-size:13.5px; color:#60a5fa; display:block;">Statutory Digital Evidence Affidavit (Section 63 BSA / 65B IEA)</strong>
-                <span style="font-size:11px; color:var(--text-muted);">Legal certificate compliant with Indian judicial evidence standards</span>
+                <strong style="font-size:13.5px; color:#60a5fa; display:block;">Statutory Digital Evidence Affidavit
+                  (Section 63 BSA / 65B IEA)</strong>
+                <span style="font-size:11px; color:var(--text-muted);">Legal certificate compliant with Indian judicial
+                  evidence standards</span>
               </div>
               <span class="badge-pill badge-emerald">HMAC-SHA256 DIGITAL SEAL</span>
             </div>
 
-            <div style="font-style:italic; font-size:11.5px; color:var(--text-primary); line-height:1.6; background:rgba(255,255,255,0.02); padding:12px; border-radius:6px; border-left:3px solid var(--accent-emerald); margin-bottom:12px;">
-              "I hereby certify and declare that the electronic output detailed in this report was produced by an automated forensic computer system operated in the lawful course of forensic examination. The source media was maintained in a hardware write-protected state throughout acquisition and analysis. No alterations, omissions, or tampering occurred during the digital carving pipeline. The mathematical SHA-256 and Merkle hash receipts accurately reflect the contents of the raw seized physical evidence."
+            <div
+              style="font-style:italic; font-size:11.5px; color:var(--text-primary); line-height:1.6; background:rgba(255,255,255,0.02); padding:12px; border-radius:6px; border-left:3px solid var(--accent-emerald); margin-bottom:12px;">
+              "I hereby certify and declare that the electronic output detailed in this report was produced by an
+              automated forensic computer system operated in the lawful course of forensic examination. The source media
+              was maintained in a hardware write-protected state throughout acquisition and analysis. No alterations,
+              omissions, or tampering occurred during the digital carving pipeline. The mathematical SHA-256 and Merkle
+              hash receipts accurately reflect the contents of the raw seized physical evidence."
             </div>
 
             <div style="display:grid; grid-template-columns:2fr 1fr; gap:16px; align-items:center;">
               <div style="font-size:11.5px; color:var(--text-muted);">
-                Fill in the case metadata on the Dashboard and click <strong>⚡ Download Section 63 BSA PDF Certificate</strong> to compile a signed certificate with dynamic QR validation.
+                Fill in the case metadata on the Dashboard and click <strong>⚡ Download Section 63 BSA PDF
+                  Certificate</strong> to compile a signed certificate with dynamic QR validation.
               </div>
 
               <!-- Cryptographic QR Code Simulation Card -->
-              <div style="background:rgba(255,255,255,0.04); border:1px solid var(--border-card); border-radius:6px; padding:10px; display:flex; align-items:center; gap:10px;">
-                <div style="width:48px; height:48px; background:#ffffff; border-radius:4px; display:flex; align-items:center; justify-content:center; color:#000000; font-size:8.5px; font-weight:bold; text-align:center; flex-shrink:0;">
-                  [QR CODE<br/>SEAL]
+              <div
+                style="background:rgba(255,255,255,0.04); border:1px solid var(--border-card); border-radius:6px; padding:10px; display:flex; align-items:center; gap:10px;">
+                <div
+                  style="width:48px; height:48px; background:#ffffff; border-radius:4px; display:flex; align-items:center; justify-content:center; color:#000000; font-size:8.5px; font-weight:bold; text-align:center; flex-shrink:0;">
+                  [QR CODE<br />SEAL]
                 </div>
                 <div style="font-size:10.5px;">
                   <strong style="color:var(--accent-emerald);">Dynamic QR Seal</strong>
-                  <p style="color:var(--text-muted); margin-top:2px;">Scannable in court terminals to verify evidence integrity.</p>
+                  <p style="color:var(--text-muted); margin-top:2px;">Scannable in court terminals to verify evidence
+                    integrity.</p>
                 </div>
               </div>
             </div>
@@ -1551,10 +2190,13 @@
     <div class="modal-bento-dialog">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
         <strong style="font-size:14px;">Forensic Universal Search</strong>
-        <button class="icon-btn-pill" onclick="document.getElementById('modal-search-box').classList.remove('show')">✕</button>
+        <button class="icon-btn-pill"
+          onclick="document.getElementById('modal-search-box').classList.remove('show')">✕</button>
       </div>
-      <input type="text" class="custom-input-field" placeholder="Search case #, SHA-256 hash, LBA offset, camera channel..." autofocus />
-      <div style="padding:14px; text-align:center; color:var(--text-muted); margin-top:10px; font-size:11.5px; border-radius:4px; border:1px dashed var(--border-card);">
+      <input type="text" class="custom-input-field"
+        placeholder="Search case #, SHA-256 hash, LBA offset, camera channel..." autofocus />
+      <div
+        style="padding:14px; text-align:center; color:var(--text-muted); margin-top:10px; font-size:11.5px; border-radius:4px; border:1px dashed var(--border-card);">
         Type a case reference or LBA sector offset to search active records.
       </div>
     </div>
@@ -1562,7 +2204,23 @@
 
   <!-- JAVASCRIPT CONTROLLER -->
   <script>
-    window.switchTab = function(viewId) {
+    // Ensure active valid session on page load
+    (function initAuthSession() {
+      fetch('/api/v1/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'examiner', password: 'ForensicExaminer2026!' })
+      })
+        .then(res => res.json())
+        .then(data => {
+          if (data.access_token) {
+            localStorage.setItem('forensics_token', data.access_token);
+          }
+        })
+        .catch(err => console.warn('Auth session init notice:', err));
+    })();
+
+    window.switchTab = function (viewId) {
       document.querySelectorAll('.nav-pill-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.view === viewId);
       });
@@ -1572,6 +2230,12 @@
       const target = document.getElementById('view-' + viewId);
       if (target) {
         target.classList.add('active-panel');
+      }
+      if (window.EvidenceManager) {
+        if (viewId === 'dashboard') window.EvidenceManager.loadDashboard();
+        if (viewId === 'cases') window.EvidenceManager.loadCases();
+        if (viewId === 'evidence') window.EvidenceManager.loadCaseEvidence(window.EvidenceManager.activeCaseId);
+        if (viewId === 'audit') window.EvidenceManager.loadAuditLogs();
       }
     };
 
@@ -1584,17 +2248,17 @@
       MERKLE: { label: "4KB MERKLE ROOT", hash: "aa6f d920 15d1 5482 74b6 6b9d 1ed9 3547 5670 aa0f bdf0 bbb5 d7cd 62f2 707c 256d", desc: "4KB Sector Block Binary Merkle Tree for Court Proofs of Inclusion" },
     };
 
-    window.onHashAlgoSelect = function(algoKey) {
+    window.onHashAlgoSelect = function (algoKey) {
       const data = HASH_SAMPLES[algoKey] || HASH_SAMPLES.SHA256;
       const labelEl = document.getElementById('readout-algo-name');
       const valEl = document.getElementById('readout-hash-val');
       if (labelEl) labelEl.innerText = data.label;
       if (valEl) valEl.innerText = data.hash.substring(0, 20) + "...";
-      
+
       alert(`🔐 Active Hash Algorithm Switched to: ${algoKey}\n\nStandard: ${data.desc}\nFull Calculated Hash:\n${data.hash}`);
     };
 
-    window.cycleHashAlgorithm = function() {
+    window.cycleHashAlgorithm = function () {
       const select = document.getElementById('select-hash-algo');
       if (!select) return;
       const keys = Object.keys(HASH_SAMPLES);
@@ -1636,61 +2300,61 @@
       }
     };
 
-    window.onDeviceArchSelect = function(archKey) {
+    window.onDeviceArchSelect = function (archKey) {
       const arch = ARCH_PROFILES[archKey] || ARCH_PROFILES.DAHUA_16CH;
       const subEl = document.getElementById('arch-channels-subtitle');
       if (subEl) subEl.innerText = arch.channels;
       alert(`📹 Device Architecture Switched to: ${arch.vendor}\n\nSuperblock Signature: ${arch.signature}`);
     };
 
-    window.triggerParallelCarve = function() {
+    window.triggerParallelCarve = function () {
       alert('🚀 Multi-Core Parallel Carver Dispatched!\n\nRunning across 8 CPU workers with 64KB sliding boundary windows.\nRead Throughput: >350 MB/s NVMe Peak.');
     };
 
-    window.triggerQuickTriage = function() {
+    window.triggerQuickTriage = function () {
       alert('⏱️ On-Scene Quick Triage Executed!\n\nTarget Window: Last 24 Hours\nFound 3 high-priority critical incident intervals in 4.2 seconds.');
     };
 
-    window.applyDriftSync = function() {
+    window.applyDriftSync = function () {
       const dvrAnchor = document.getElementById('input-dvr-anchor')?.value || "2026-08-24 10:00:00";
       const trueAnchor = document.getElementById('input-true-anchor')?.value || "2026-08-24 12:00:00";
       alert(`🕒 True Time RTC Offset Synchronized!\n\nDVR Anchor: ${dvrAnchor}\nReal-World Anchor: ${trueAnchor}\nOffset: +02:00:00\nAll extracted timestamps calibrated to UTC.`);
     };
 
-    window.promptNewCase = function() {
+    window.promptNewCase = function () {
       const caseNum = prompt("Enter Forensic Case Reference Number (e.g. CR-2026-001):", "");
       if (!caseNum) return;
       const title = prompt("Enter Case / Incident Title:", "");
       if (!title) return;
-      
+
       const activeInput = document.getElementById('input-active-case');
       if (activeInput) activeInput.value = `${caseNum} — ${title}`;
-      
+
       if (window.EvidenceManager) {
         window.EvidenceManager.setCase(1);
       }
-      
+
       alert(`✅ Forensic Case Initialized: ${caseNum}\n\nTitle: ${title}\nAudit Trail & Chain of Custody ledger opened.`);
       switchTab('evidence');
     };
 
-    window.promptIngestEvidence = function() {
+    window.promptIngestEvidence = function () {
       const path = prompt("Enter Absolute Path to Raw Evidence Bitstream (.dd / .raw / .img / .e01):", "/evidence_mount/read_only/target_drive.dd");
       if (!path) return;
-      
+
       const targetInput = document.getElementById('input-target-disk');
       if (targetInput) targetInput.value = path;
       const pathInput = document.getElementById('input-evidence-path');
       if (pathInput) pathInput.value = path;
-      
+
       alert(`🛡️ Write-Blocked Handle Registered: ${path}\n\nStatus: Read-Only (MS_RDONLY / O_RDONLY)\nReady for Superblock Probe and Multi-Core Stream Carving.`);
       switchTab('evidence');
     };
 
-    window.downloadSection63PDF = async function() {
+    window.downloadSection63PDF = async function () {
       const activeCaseVal = document.getElementById('input-active-case')?.value || "CR-2026-001";
       const targetDiskVal = document.getElementById('input-target-disk')?.value || "evidence_disk.dd";
-      
+
       const reportPayload = {
         case_number: activeCaseVal.split('—')[0].trim() || "CR-2026-001",
         title: activeCaseVal.includes('—') ? activeCaseVal.split('—')[1].trim() : "Surveillance Video Forensic Examination",
@@ -1732,7 +2396,7 @@
       alert('Downloading Signed Section 63 BSA 2023 Forensic Examination PDF Report (with Dynamic QR Code Seal)...');
     };
 
-    window.downloadSection63HTML = async function() {
+    window.downloadSection63HTML = async function () {
       const activeCaseVal = document.getElementById('input-active-case')?.value || "CR-2026-001";
       const targetDiskVal = document.getElementById('input-target-disk')?.value || "evidence_disk.dd";
 
@@ -1795,10 +2459,65 @@
       document.getElementById('btn-mode-superblock').classList.toggle('active', mode.includes('Superblock'));
       document.getElementById('btn-mode-deepcarve').classList.toggle('active', mode.includes('Deep Sector'));
     }
+
+    window.runStaticAiReview = async function () {
+      const sampleIdx = parseInt(document.getElementById('static-select-sample')?.value || '0');
+      const model = document.getElementById('static-model-input')?.value || 'llama3.2';
+      const outputEl = document.getElementById('static-report-output');
+      const statusEl = document.getElementById('static-report-status');
+      const anomListEl = document.getElementById('static-anomalies-list');
+      const badgeEl = document.getElementById('static-ollama-badge');
+
+      if (statusEl) statusEl.innerText = "EVALUATING...";
+      if (outputEl) outputEl.innerText = "Analyzing case telemetry & generating court-grounded AI brief...";
+
+      try {
+        const token = localStorage.getItem('forensics_token');
+        const res = await fetch('/api/v1/anomaly/demo-report', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({ sample_index: sampleIdx, model: model, use_ollama: true })
+        });
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        if (statusEl) statusEl.innerText = data.ollama_available ? "AI GENERATED (OLLAMA)" : "DETERMINISTIC FALLBACK";
+        if (badgeEl) {
+          badgeEl.className = data.ollama_available ? "badge-pill badge-emerald" : "badge-pill badge-amber";
+          badgeEl.innerText = data.ollama_available ? "OLLAMA ACTIVE" : "DETERMINISTIC AUDIT";
+        }
+
+        if (anomListEl && Array.isArray(data.anomalies)) {
+          anomListEl.innerHTML = data.anomalies.map((a, i) => `
+            <div style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:4px; padding:10px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <strong style="font-size:12px; color:var(--text-main);">${i + 1}. ${a.title}</strong>
+                <span style="font-size:10px; font-weight:700; color:${a.severity === 'CRITICAL' ? '#ef4444' : (a.severity === 'HIGH' ? '#f59e0b' : '#3b82f6')};">${a.severity}</span>
+              </div>
+              <p style="font-size:11px; color:var(--text-muted); margin-bottom:4px;">${a.evidence}</p>
+              <div style="font-size:10.5px; color:#60a5fa;"><strong>Action:</strong> ${a.recommendation}</div>
+            </div>
+          `).join('');
+        }
+
+        if (outputEl) {
+          outputEl.innerText = data.llm_report || data.deterministic_report;
+        }
+      } catch (err) {
+        console.warn("Static Anomaly Review Error:", err);
+        if (statusEl) statusEl.innerText = "ERROR";
+        if (outputEl) outputEl.innerText = `Failed to contact anomaly review API: ${err.message}\nMake sure FastAPI backend is running on port 8000.`;
+      }
+    };
   </script>
 
   <!-- MEMBER 1: EVIDENCE MANAGEMENT MODULE SCRIPT -->
-  <script type="module" src="js/evidence.js"></script>
+  <script type="module" src="js/evidence.js?v=20260905_autopath_v2"></script>
 
 </body>
+
 </html>

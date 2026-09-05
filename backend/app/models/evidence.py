@@ -42,7 +42,7 @@ class EvidenceItem(Base):
     case = relationship("Case", back_populates="evidence_items")
     channels = relationship("CameraChannel", back_populates="evidence", cascade="all, delete-orphan")
     recordings = relationship("RecordingChunk", back_populates="evidence", cascade="all, delete-orphan")
-    audit_logs = relationship("AuditLog", back_populates="evidence", cascade="all, delete-orphan")
+    audit_logs = relationship("AuditLog", back_populates="evidence")
 
     def __repr__(self) -> str:
         return f"<EvidenceItem(evidence_number='{self.evidence_number}', vendor='{self.detected_vendor}')>"

@@ -73,6 +73,41 @@ def init_db() -> None:
     
     Base.metadata.create_all(bind=engine)
     
+    # Ensure backward compatible column additions for SQLite
+    if settings.DATABASE_URL.startswith("sqlite"):
+        from sqlalchemy import inspect
+        with engine.connect() as conn:
+            inspector = inspect(conn)
+            if "cases" in inspector.get_table_names():
+                existing_cols = {c["name"] for c in inspector.get_columns("cases")}
+                needed_cols = [
+                    ("fir_number", "VARCHAR(100)"),
+                    ("police_station", "VARCHAR(200)"),
+                    ("district_state", "VARCHAR(200)"),
+                    ("court_name", "VARCHAR(255)"),
+                    ("seizure_panchnama_no", "VARCHAR(100)"),
+                    ("investigating_officer_name", "VARCHAR(200)"),
+                    ("investigating_officer_badge", "VARCHAR(100)"),
+                ]
+                for col_name, col_type in needed_cols:
+                    if col_name not in existing_cols:
+                        conn.execute(text(f"ALTER TABLE cases ADD COLUMN {col_name} {col_type}"))
+
+            if "evidence_items" in inspector.get_table_names():
+                existing_ev_cols = {c["name"] for c in inspector.get_columns("evidence_items")}
+                needed_ev_cols = [
+                    ("processing_copy_path", "VARCHAR(512)"),
+                    ("manifest_path", "VARCHAR(512)"),
+                    ("is_read_only", "BOOLEAN DEFAULT 0"),
+                    ("preserved_at", "TIMESTAMP"),
+                    ("deregistered_at", "TIMESTAMP"),
+                    ("deregistration_reason", "TEXT"),
+                ]
+                for col_name, col_type in needed_ev_cols:
+                    if col_name not in existing_ev_cols:
+                        conn.execute(text(f"ALTER TABLE evidence_items ADD COLUMN {col_name} {col_type}"))
+            conn.commit()
+
     # Enforce SQLite engine-level triggers preventing DELETE or UPDATE on audit_logs
     if settings.DATABASE_URL.startswith("sqlite"):
         with engine.connect() as conn:
