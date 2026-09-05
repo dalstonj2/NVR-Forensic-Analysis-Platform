@@ -17,6 +17,16 @@ from app.schemas.recording import (
 )
 from app.schemas.parser import DetectionResult, ParserInfo
 from app.schemas.audit_log import AuditLogResponse
+from app.schemas.acquisition import (
+    DiskPartitionInfo,
+    DiskDeviceResponse,
+    WriteBlockRequest,
+    WriteBlockResponse,
+    AcquisitionStartRequest,
+    AcquisitionStatusResponse,
+    AcquisitionCancelResponse,
+    AcquisitionAutoIngestRequest,
+)
 
 __all__ = [
     "CaseBase",
@@ -36,4 +46,12 @@ __all__ = [
     "DetectionResult",
     "ParserInfo",
     "AuditLogResponse",
+    "DiskPartitionInfo",
+    "DiskDeviceResponse",
+    "WriteBlockRequest",
+    "WriteBlockResponse",
+    "AcquisitionStartRequest",
+    "AcquisitionStatusResponse",
+    "AcquisitionCancelResponse",
+    "AcquisitionAutoIngestRequest",
 ]

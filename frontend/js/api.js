@@ -193,5 +193,40 @@ export const API = {
       method: "POST",
     });
   },
+
+  // 6. Physical Disk Acquisition & Software Write-Blocking
+  async listConnectedDisks() {
+    return this.request("/acquisition/devices");
+  },
+
+  async applySoftwareWriteBlock(devicePath, forceUnmount = true) {
+    return this.request("/acquisition/software-write-block", {
+      method: "POST",
+      body: JSON.stringify({ device_path: devicePath, force_unmount: forceUnmount }),
+    });
+  },
+
+  async startDiskAcquisition(payload) {
+    return this.request("/acquisition/start", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getAcquisitionStatus(taskId) {
+    return this.request(`/acquisition/status/${taskId}`);
+  },
+
+  async cancelDiskAcquisition(taskId) {
+    return this.request(`/acquisition/cancel/${taskId}`, {
+      method: "POST",
+    });
+  },
+
+  async autoIngestAcquisition(taskId) {
+    return this.request(`/acquisition/auto-ingest/${taskId}`, {
+      method: "POST",
+    });
+  },
 };
 

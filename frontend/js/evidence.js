@@ -1371,6 +1371,392 @@ export const EvidenceManager = {
         btn.disabled = false;
       }
     }
+  },
+
+  // =========================================================================
+  // PHYSICAL DISK ACQUISITION & SOFTWARE WRITE-BLOCK WIZARD
+  // =========================================================================
+  selectedAcqDevice: null,
+  activeAcqTaskId: null,
+  acqPollInterval: null,
+
+  async openAcquisitionWizard() {
+    const modal = document.getElementById("modal-disk-acquisition");
+    if (!modal) return;
+
+    // Reset view steps
+    document.getElementById("acq-step-select").style.display = "flex";
+    document.getElementById("acq-step-progress").style.display = "none";
+    document.getElementById("btn-auto-ingest").style.display = "none";
+    document.getElementById("btn-cancel-imaging").style.display = "inline-block";
+
+    // Populate Case Select dropdown
+    const caseSelect = document.getElementById("acq-case-id");
+    if (caseSelect) {
+      caseSelect.innerHTML = "";
+      if (this.casesList && this.casesList.length > 0) {
+        this.casesList.forEach(c => {
+          const opt = document.createElement("option");
+          opt.value = c.id;
+          opt.innerText = `${c.case_number} — ${c.title} (${c.examiner_name || 'Examiner'})`;
+          if (c.id === this.activeCaseId) opt.selected = true;
+          caseSelect.appendChild(opt);
+        });
+      } else {
+        caseSelect.innerHTML = `<option value="1">CASE-DEFAULT-001 (Default Workspace Case)</option>`;
+      }
+    }
+
+    const evNumInput = document.getElementById("acq-evidence-number");
+    const destInput = document.getElementById("acq-dest-filename");
+
+    const randSuffix = Math.floor(100 + Math.random() * 900);
+    if (evNumInput) evNumInput.value = `EVD-PHYS-${randSuffix}`;
+    if (destInput) destInput.value = `surveillance_hdd_${randSuffix}.raw`;
+
+    modal.classList.add("show");
+    await this.refreshConnectedDisks();
+  },
+
+  closeAcquisitionWizard() {
+    const modal = document.getElementById("modal-disk-acquisition");
+    if (modal) modal.classList.remove("show");
+    if (this.acqPollInterval) {
+      clearInterval(this.acqPollInterval);
+      this.acqPollInterval = null;
+    }
+  },
+
+  acqDriveFilter: "external",
+  acqDisksList: [],
+
+  setAcqDriveFilter(filterType) {
+    this.acqDriveFilter = filterType;
+    document.getElementById("acq-tab-external")?.classList.toggle("active", filterType === "external");
+    document.getElementById("acq-tab-internal")?.classList.toggle("active", filterType === "internal");
+    document.getElementById("acq-tab-all")?.classList.toggle("active", filterType === "all");
+    this.renderAcqDisks();
+  },
+
+  async refreshConnectedDisks() {
+    const container = document.getElementById("acq-disks-container");
+    if (!container) return;
+    container.innerHTML = `<div style="text-align:center; padding:16px; color:var(--text-muted); font-size:12px;">Scanning available storage media...</div>`;
+
+    // Reset selection to null
+    this.selectedAcqDevice = null;
+    const labelEl = document.getElementById("acq-selected-device-label");
+    if (labelEl) {
+      labelEl.innerText = "None Selected — Click a device below";
+      labelEl.style.color = "var(--accent-amber)";
+    }
+    const startBtn = document.getElementById("btn-start-imaging");
+    if (startBtn) {
+      startBtn.disabled = true;
+      startBtn.style.background = "rgba(99,102,241,0.3)";
+      startBtn.style.color = "#94a3b8";
+      startBtn.style.cursor = "not-allowed";
+      startBtn.innerHTML = `<span>⚠️ Select a Drive to Connect</span>`;
+    }
+
+    try {
+      const res = await this.fetchWithAuth("/acquisition/devices");
+      if (!res.ok) throw new Error("Failed to enumerate devices");
+      const devices = await res.json();
+      this.acqDisksList = devices || [];
+
+      // Update Tab Counter Badges
+      const extCount = this.acqDisksList.filter(d => !d.is_system_disk || d.is_removable).length;
+      const intCount = this.acqDisksList.filter(d => d.is_system_disk && !d.is_removable).length;
+      const allCount = this.acqDisksList.length;
+
+      const extBadge = document.getElementById("acq-count-external");
+      const intBadge = document.getElementById("acq-count-internal");
+      const allBadge = document.getElementById("acq-count-all");
+
+      if (extBadge) extBadge.innerText = extCount;
+      if (intBadge) intBadge.innerText = intCount;
+      if (allBadge) allBadge.innerText = allCount;
+
+      this.renderAcqDisks();
+    } catch (e) {
+      console.error("Error fetching devices:", e);
+      container.innerHTML = `<div style="text-align:center; padding:16px; color:var(--accent-crimson); font-size:12px;">❌ Device scan error: ${e.message}</div>`;
+    }
+  },
+
+  renderAcqDisks() {
+    const container = document.getElementById("acq-disks-container");
+    if (!container) return;
+
+    if (!this.acqDisksList || this.acqDisksList.length === 0) {
+      container.innerHTML = `<div style="text-align:center; padding:16px; color:var(--text-muted); font-size:12px;">No storage devices detected. Connect a drive and click Refresh.</div>`;
+      return;
+    }
+
+    let filtered = this.acqDisksList;
+    if (this.acqDriveFilter === "external") {
+      filtered = this.acqDisksList.filter(d => !d.is_system_disk || d.is_removable);
+    } else if (this.acqDriveFilter === "internal") {
+      filtered = this.acqDisksList.filter(d => d.is_system_disk && !d.is_removable);
+    }
+
+    if (filtered.length === 0) {
+      const msg = this.acqDriveFilter === "external"
+        ? "🔌 No external surveillance storage drives detected. Connect a USB/SATA drive or SD card and click 🔄 Refresh Disks, or switch to the Host System Drives tab."
+        : "💻 No internal host drives matching current filter.";
+      container.innerHTML = `<div style="text-align:center; padding:18px; color:var(--text-muted); font-size:11.5px; background:rgba(15,23,42,0.4); border-radius:6px; border:1px dashed #1e293b;">${msg}</div>`;
+      return;
+    }
+
+    container.innerHTML = "";
+
+    filtered.forEach((dev) => {
+      const isSelected = this.selectedAcqDevice === dev.device_path;
+      const card = document.createElement("div");
+      card.className = `acq-device-card ${isSelected ? "selected" : ""} ${dev.is_system_disk ? "system-disk" : ""}`;
+      card.onclick = () => this.selectAcquisitionDisk(dev, card);
+
+      const roBadge = dev.is_read_only
+        ? `<span class="badge-pill badge-emerald" style="font-size:10px;">🛡️ WRITE-BLOCKED (RO)</span>`
+        : `<span class="badge-pill badge-amber" style="font-size:10px;">⚠️ READ-WRITE</span>`;
+
+      const sysWarning = dev.is_system_disk
+        ? `<span class="badge-pill badge-crimson" style="font-size:10px; margin-left:6px;">🔒 SYSTEM OS DISK (SAFETY LOCKED)</span>`
+        : `<span class="badge-pill badge-purple" style="font-size:10px; margin-left:6px;">TARGET STORAGE</span>`;
+
+      card.innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:3px;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <strong style="font-size:12.5px; color:var(--text-main); font-family:var(--font-mono);">${dev.device_path}</strong>
+            <span style="font-size:11px; color:var(--text-muted);">(${dev.vendor} - ${dev.model})</span>
+            ${sysWarning}
+          </div>
+          <div style="font-size:11px; color:var(--text-muted);">
+            Bus: <strong>${dev.bus_type}</strong> | Serial: <code>${dev.serial_number || 'N/A'}</code> | Capacity: <strong style="color:var(--accent-cyan);">${dev.size_human}</strong>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          ${roBadge}
+          <button class="pill-action-tag" style="background:rgba(99,102,241,0.2); color:#c084fc; border:1px solid rgba(168,85,247,0.4); font-size:10px; padding:3px 8px;">
+            ${isSelected ? 'Selected' : 'Select Drive'}
+          </button>
+        </div>
+      `;
+      container.appendChild(card);
+    });
+  },
+
+  selectAcquisitionDisk(dev, element) {
+    if (dev.is_system_disk) {
+      const proceed = confirm(
+        `⚠️ SYSTEM DISK SAFETY WARNING:\n\nDevice '${dev.device_path}' is an internal laptop / OS system disk.\n\nImaging an active operating system disk may cause permission errors or disk activity conflicts.\n\nDo you explicitly want to select this system drive for imaging?`
+      );
+      if (!proceed) return;
+    }
+
+    this.selectedAcqDevice = dev.device_path;
+    document.querySelectorAll(".acq-device-card").forEach(el => el.classList.remove("selected"));
+    if (element) element.classList.add("selected");
+
+    const labelEl = document.getElementById("acq-selected-device-label");
+    if (labelEl) {
+      labelEl.innerText = `${dev.device_path} (${dev.vendor} ${dev.model} - ${dev.size_human})`;
+      labelEl.style.color = "var(--accent-emerald)";
+    }
+
+    const startBtn = document.getElementById("btn-start-imaging");
+    if (startBtn) {
+      startBtn.disabled = false;
+      startBtn.style.background = "linear-gradient(135deg, #6366f1, #06b6d4)";
+      startBtn.style.color = "#fff";
+      startBtn.style.cursor = "pointer";
+      startBtn.innerHTML = `<span>⚡ Start Bit-Stream Imaging (${dev.device_path})</span>`;
+    }
+
+    this.showToast(`Selected drive: ${dev.device_path}`);
+  },
+
+  async launchAcquisition() {
+    if (!this.selectedAcqDevice) {
+      alert("Please select a storage device to acquire.");
+      return;
+    }
+
+    const caseId = parseInt(document.getElementById("acq-case-id")?.value) || this.activeCaseId || 1;
+    const evNum = document.getElementById("acq-evidence-number")?.value?.trim() || "EVD-PHYS-001";
+    const destFile = document.getElementById("acq-dest-filename")?.value?.trim() || `${evNum}.raw`;
+    const applySwb = document.getElementById("acq-toggle-swb")?.checked ?? true;
+
+    const payload = {
+      device_path: this.selectedAcqDevice,
+      case_id: caseId,
+      evidence_number: evNum,
+      output_filename: destFile,
+      apply_software_write_block: applySwb,
+      chunk_size_bytes: 4 * 1024 * 1024,
+      notes: `Forensic bit-stream physical acquisition from ${this.selectedAcqDevice}`,
+    };
+
+    try {
+      this.showToast("Initiating Physical Bit-Stream Imaging...", "warn");
+      const res = await this.fetchWithAuth("/acquisition/start", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || "Failed to start acquisition");
+      }
+
+      const task = await res.json();
+      this.activeAcqTaskId = task.task_id;
+
+      // Switch to progress view
+      document.getElementById("acq-step-select").style.display = "none";
+      document.getElementById("acq-step-progress").style.display = "flex";
+      document.getElementById("btn-auto-ingest").style.display = "none";
+      document.getElementById("btn-cancel-imaging").style.display = "inline-block";
+
+      this.startAcquisitionPolling(task.task_id);
+    } catch (e) {
+      alert(`❌ Acquisition Error: ${e.message}`);
+    }
+  },
+
+  startAcquisitionPolling(taskId) {
+    if (this.acqPollInterval) clearInterval(this.acqPollInterval);
+
+    this.acqPollInterval = setInterval(async () => {
+      try {
+        const res = await this.fetchWithAuth(`/acquisition/status/${taskId}`);
+        if (!res.ok) return;
+        const stat = await res.json();
+        this.updateAcquisitionTelemetry(stat);
+
+        if (stat.status === "COMPLETED") {
+          clearInterval(this.acqPollInterval);
+          this.acqPollInterval = null;
+          document.getElementById("btn-cancel-imaging").style.display = "none";
+          document.getElementById("btn-auto-ingest").style.display = "inline-block";
+          this.showToast("🎉 Bit-Stream Acquisition Completed Successfully!");
+        } else if (stat.status === "FAILED" || stat.status === "CANCELLED") {
+          clearInterval(this.acqPollInterval);
+          this.acqPollInterval = null;
+          this.showToast(`Acquisition ${stat.status}: ${stat.error_message || ''}`, "error");
+        }
+      } catch (e) {
+        console.warn("Polling telemetry error:", e);
+      }
+    }, 600);
+  },
+
+  updateAcquisitionTelemetry(stat) {
+    const statusEl = document.getElementById("acq-stat-status");
+    const speedEl = document.getElementById("acq-stat-speed");
+    const etaEl = document.getElementById("acq-stat-eta");
+    const badEl = document.getElementById("acq-stat-bad");
+    const bytesEl = document.getElementById("acq-progress-bytes");
+    const pctEl = document.getElementById("acq-progress-pct");
+    const barEl = document.getElementById("acq-progress-bar");
+    const shaEl = document.getElementById("acq-hash-sha256");
+    const md5El = document.getElementById("acq-hash-md5");
+
+    if (statusEl) {
+      statusEl.innerText = stat.status;
+      statusEl.style.color = stat.status === "COMPLETED" ? "#10b981" : (stat.status === "FAILED" ? "#ef4444" : "#c084fc");
+    }
+    if (speedEl) speedEl.innerText = `${stat.current_speed_mb_s.toFixed(1)} MB/s`;
+    if (etaEl) etaEl.innerText = stat.eta_seconds !== null ? `${stat.eta_seconds}s remaining` : (stat.status === "COMPLETED" ? "Finished" : "Calculating...");
+    if (badEl) badEl.innerText = `${stat.bad_sectors_count} sectors`;
+
+    const formatMb = (b) => (b / (1024 * 1024)).toFixed(1) + " MB";
+    if (bytesEl) bytesEl.innerText = `${formatMb(stat.bytes_processed)} / ${formatMb(stat.total_bytes)}`;
+    if (pctEl) pctEl.innerText = `${stat.progress_percent.toFixed(1)}%`;
+    if (barEl) barEl.style.width = `${stat.progress_percent}%`;
+
+    if (shaEl) shaEl.innerText = stat.sha256_hash || "Computing streaming digest...";
+    if (md5El) md5El.innerText = stat.md5_hash || "Computing streaming digest...";
+  },
+
+  async cancelActiveAcquisition() {
+    if (!this.activeAcqTaskId) return;
+    if (!confirm("Are you sure you want to cancel the physical acquisition in progress?")) return;
+
+    try {
+      await this.fetchWithAuth(`/acquisition/cancel/${this.activeAcqTaskId}`, { method: "POST" });
+      this.showToast("Acquisition Cancelled.");
+      this.closeAcquisitionWizard();
+    } catch (e) {
+      alert(`Error cancelling acquisition: ${e.message}`);
+    }
+  },
+
+  async completeAndAutoIngest() {
+    if (!this.activeAcqTaskId) return;
+    const btn = document.getElementById("btn-auto-ingest");
+    if (btn) {
+      btn.disabled = true;
+      btn.innerText = "Syncing Evidence to Case...";
+    }
+
+    const autoParse = document.getElementById("acq-auto-parse")?.checked ?? true;
+
+    try {
+      const res = await this.fetchWithAuth(`/acquisition/auto-ingest/${this.activeAcqTaskId}`, { method: "POST" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || "Auto-ingestion failed");
+      }
+
+      const evidence = await res.json();
+      this.showToast(`✅ Physical Image Ingested & Synced into Case #${evidence.case_id}!`);
+      this.closeAcquisitionWizard();
+
+      // 1. Sync Active Case
+      this.activeCaseId = evidence.case_id;
+      const matchedCase = this.casesList.find(c => c.id === evidence.case_id);
+      if (matchedCase) {
+        this.activeCaseNumber = matchedCase.case_number;
+        const activeCaseInput = document.getElementById("input-active-case");
+        if (activeCaseInput) {
+          activeCaseInput.value = `${matchedCase.case_number} - ${matchedCase.title}`;
+        }
+      }
+
+      // 2. Set target disk input on Dashboard
+      const diskInput = document.getElementById("input-target-disk");
+      if (diskInput) {
+        diskInput.value = evidence.file_path;
+      }
+
+      // 3. Refresh Evidence list and Dashboard cards
+      await this.loadCaseEvidence(evidence.case_id);
+      await this.renderDashboardCases();
+      if (this.renderCasesList) this.renderCasesList();
+
+      // 4. Update Dashboard Vendor and Hash Readout
+      const vendorBadge = document.getElementById("toolbar-vendor-badge");
+      if (vendorBadge) vendorBadge.innerText = evidence.detected_vendor || "DHFS (Dahua)";
+      this.updateDashboardHashReadout("SHA256", evidence);
+
+      // 5. If auto-parse requested, trigger parser
+      if (autoParse) {
+        this.showToast("Parsing proprietary filesystem & indexing video channels...", "warn");
+        await this.executeDashboardStreamParser();
+        if (window.switchTab) window.switchTab("evidence");
+      } else {
+        if (window.switchTab) window.switchTab("evidence");
+      }
+
+    } catch (e) {
+      alert(`❌ Auto-Ingest & Sync Error: ${e.message}`);
+      if (btn) {
+        btn.disabled = false;
+        btn.innerText = "✅ Auto-Ingest into Case & Parse Timeline";
+      }
+    }
   }
 };
 

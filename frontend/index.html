@@ -1276,6 +1276,22 @@
           <!-- COLUMN 3: RIGHT PANEL (ACTION PILLS, STATS & HARDWARE LOCK) -->
           <div class="right-action-col">
 
+            <!-- Physical Disk Acquisition Action Button -->
+            <button class="primary-action-pill-btn" id="btn-dashboard-acquire-hdd"
+              onclick="EvidenceManager && EvidenceManager.openAcquisitionWizard()"
+              style="background: linear-gradient(135deg, #4f46e5, #7c3aed); border: 1px solid rgba(168,85,247,0.5); box-shadow: 0 0 15px rgba(124,58,237,0.3); margin-bottom:8px;">
+              <div style="display:flex; align-items:center; gap:10px;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <rect x="2" y="2" width="20" height="8" rx="2" ry="2" />
+                  <rect x="2" y="14" width="20" height="8" rx="2" ry="2" />
+                  <line x1="6" y1="6" x2="6.01" y2="6" />
+                  <line x1="6" y1="18" x2="6.01" y2="18" />
+                </svg>
+                <span>Acquire Physical HDD / Media</span>
+              </div>
+              <span class="badge-pill" style="background:rgba(16,185,129,0.25); color:#6ee7b7; font-weight:700;">SWB LOCK</span>
+            </button>
+
             <!-- Primary Action Pill Button -->
             <button class="primary-action-pill-btn" id="btn-execute-stream-parser"
               onclick="executeDashboardStreamParser()">
@@ -1354,6 +1370,38 @@
                 style="padding:14px; text-align:center; color:var(--text-muted); background:var(--bg-input); border-radius:var(--radius-md); border:1px dashed var(--border-card);">
                 No active forensic cases in workspace. Click <strong>+ New Case</strong> or go to <strong>Cases</strong>
                 to initialize.
+              </div>
+            </div>
+          </div>
+
+          <!-- Physical Media & Software Write-Block Status Card -->
+          <div class="bento-box">
+            <div class="box-header">
+              <div>
+                <span class="box-title">Physical Media & Acquisition</span>
+                <span class="box-subtitle">Bit-Stream Cloner & SWB Guard</span>
+              </div>
+              <button class="pill-action-tag" style="background:rgba(139,92,246,0.2); color:#c084fc; border:1px solid rgba(168,85,247,0.4);"
+                onclick="EvidenceManager && EvidenceManager.openAcquisitionWizard()">⚡ Launch Imager</button>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:10px 12px; display:flex; justify-content:space-between; align-items:center;">
+                <div>
+                  <div style="font-size:12px; font-weight:600; color:var(--text-main);">Kernel Write-Block Protection</div>
+                  <div style="font-size:10.5px; color:var(--text-muted);">Spotlight / automount metadata writes prevented</div>
+                </div>
+                <span class="badge-pill badge-emerald" style="font-size:10px;">ENFORCED</span>
+              </div>
+              <div style="display:flex; gap:8px;">
+                <button class="pill-action-tag" style="flex:1; padding:6px; text-align:center; font-size:11px; background:rgba(6,182,212,0.15); color:var(--accent-cyan); border:1px solid rgba(6,182,212,0.3);"
+                  onclick="EvidenceManager && EvidenceManager.openAcquisitionWizard()">
+                  🔌 Scan & Image HDD
+                </button>
+                <button class="pill-action-tag" style="flex:1; padding:6px; text-align:center; font-size:11px; background:rgba(16,185,129,0.15); color:var(--accent-emerald); border:1px solid rgba(16,185,129,0.3);"
+                  onclick="switchTab('evidence')">
+                  📁 View Ingested Images
+                </button>
               </div>
             </div>
           </div>
@@ -1475,13 +1523,19 @@
 
           <!-- TASK 1: EVIDENCE UPLOAD PANEL -->
           <div class="evidence-upload-card">
-            <div class="evidence-card-title">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="17 8 12 3 7 8" />
-                <line x1="12" y1="3" x2="12" y2="15" />
-              </svg>
-              <span>Add Forensic Evidence</span>
+            <div class="evidence-card-title" style="display:flex; justify-content:space-between; align-items:center; width:100%;">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+                <span>Add Forensic Evidence</span>
+              </div>
+              <button type="button" id="btn-open-acquisition-wizard" onclick="window.EvidenceManager && window.EvidenceManager.openAcquisitionWizard()" style="background:linear-gradient(135deg, rgba(99,102,241,0.2), rgba(168,85,247,0.2)); border:1px solid rgba(168,85,247,0.4); color:#c084fc; font-weight:600; padding:4px 10px; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; font-size:11px; transition:all 0.2s;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
+                <span>⚡ Physical Disk Acquisition</span>
+              </button>
             </div>
 
             <!-- Drag & Drop Zone -->
@@ -2255,6 +2309,165 @@
       <div
         style="padding:14px; text-align:center; color:var(--text-muted); margin-top:10px; font-size:11.5px; border-radius:4px; border:1px dashed var(--border-card);">
         Type a case reference or LBA sector offset to search active records.
+      </div>
+    </div>
+  </div>
+
+  <!-- Physical Disk Acquisition Wizard Modal -->
+  <div class="modal-overlay-custom" id="modal-disk-acquisition">
+    <div class="acquisition-modal-dialog">
+      <!-- Modal Header -->
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #1e293b; padding-bottom:12px;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <div style="width:32px; height:32px; border-radius:8px; background:linear-gradient(135deg, rgba(99,102,241,0.2), rgba(168,85,247,0.2)); display:flex; align-items:center; justify-content:center; color:#c084fc;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
+          </div>
+          <div>
+            <div style="font-size:15px; font-weight:700; color:var(--text-main);">Physical Disk Detection & Bit-Stream Acquisition</div>
+            <div style="font-size:11px; color:var(--text-muted);">Forensically sound raw streaming (.raw / .dd) with live dual SHA-256 / MD5 hashing</div>
+          </div>
+        </div>
+        <button class="icon-btn-pill" onclick="window.EvidenceManager && window.EvidenceManager.closeAcquisitionWizard()">✕</button>
+      </div>
+
+      <!-- Step 1: Device List & Write-Block Status -->
+      <div id="acq-step-select" style="display:flex; flex-direction:column; gap:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <label style="font-size:12px; font-weight:600; color:var(--text-main);">Connected Storage Media & Disks</label>
+          <button type="button" onclick="window.EvidenceManager.refreshConnectedDisks()" style="background:none; border:none; color:var(--accent-cyan); font-size:11px; cursor:pointer; display:flex; align-items:center; gap:4px;">
+            <span>🔄 Refresh Disks</span>
+          </button>
+        </div>
+
+        <!-- Segmented Drive Filter: External vs Internal vs All -->
+        <div style="display:flex; background:rgba(15, 23, 42, 0.8); border:1px solid #1e293b; border-radius:8px; padding:3px; gap:4px;">
+          <button type="button" id="acq-tab-external" class="orb-toggle-btn active" onclick="window.EvidenceManager.setAcqDriveFilter('external')" style="flex:1; padding:6px 10px; font-size:11px; border-radius:6px; display:flex; align-items:center; justify-content:center; gap:6px; cursor:pointer;">
+            <span>🔌 External / Target Drives</span>
+            <span class="badge-pill badge-purple" id="acq-count-external" style="font-size:9px; padding:1px 5px;">0</span>
+          </button>
+          <button type="button" id="acq-tab-internal" class="orb-toggle-btn" onclick="window.EvidenceManager.setAcqDriveFilter('internal')" style="flex:1; padding:6px 10px; font-size:11px; border-radius:6px; display:flex; align-items:center; justify-content:center; gap:6px; cursor:pointer;">
+            <span>💻 Host System Drives</span>
+            <span class="badge-pill badge-amber" id="acq-count-internal" style="font-size:9px; padding:1px 5px;">0</span>
+          </button>
+          <button type="button" id="acq-tab-all" class="orb-toggle-btn" onclick="window.EvidenceManager.setAcqDriveFilter('all')" style="flex:1; padding:6px 10px; font-size:11px; border-radius:6px; display:flex; align-items:center; justify-content:center; gap:6px; cursor:pointer;">
+            <span>🗄️ All Storage Devices</span>
+            <span class="badge-pill" id="acq-count-all" style="font-size:9px; padding:1px 5px; background:rgba(255,255,255,0.15); color:#fff;">0</span>
+          </button>
+        </div>
+
+        <div id="acq-disks-container" style="display:flex; flex-direction:column; gap:8px; max-height:220px; overflow-y:auto; padding-right:4px;">
+          <div style="text-align:center; padding:20px; color:var(--text-muted); font-size:12px;">Scanning connected storage devices...</div>
+        </div>
+
+        <!-- Protection & Form Inputs -->
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:6px;">
+          <div class="evidence-form-group">
+            <label class="custom-input-label">Target Forensic Case <span style="color:var(--accent-crimson);">*</span></label>
+            <select id="acq-case-id" class="custom-input-field" style="color:var(--accent-cyan); font-weight:600; cursor:pointer;">
+              <option value="">Loading active cases...</option>
+            </select>
+          </div>
+          <div class="evidence-form-group">
+            <label class="custom-input-label">Evidence Number <span style="color:var(--accent-crimson);">*</span></label>
+            <input type="text" id="acq-evidence-number" class="custom-input-field" placeholder="e.g. EVD-2026-PHYS-01" />
+          </div>
+        </div>
+
+        <div class="evidence-form-group">
+          <label class="custom-input-label">Destination Image Filename (Saved in sample_evidence/)</label>
+          <input type="text" id="acq-dest-filename" class="custom-input-field mono-cell" placeholder="e.g. surveillance_drive_clone.raw" />
+        </div>
+
+        <!-- Auto-Parse Option -->
+        <div style="display:flex; align-items:center; gap:8px; padding:2px 0;">
+          <input type="checkbox" id="acq-auto-parse" checked style="cursor:pointer;" />
+          <label for="acq-auto-parse" style="font-size:11.5px; color:var(--text-main); cursor:pointer;">
+            Automatically probe filesystem & synchronize timeline channels upon completion
+          </label>
+        </div>
+
+        <!-- Write-Block Safeguard Toggle -->
+        <div style="background:rgba(15, 23, 42, 0.9); border:1px solid #1e293b; border-radius:8px; padding:12px; display:flex; align-items:center; justify-content:space-between;">
+          <div>
+            <div style="font-size:12px; font-weight:600; color:var(--text-main); display:flex; align-items:center; gap:6px;">
+              <span>🛡️ Enforce Software Write-Block (SWB)</span>
+              <span class="badge-pill badge-emerald" id="acq-swb-badge">RECOMMENDED</span>
+            </div>
+            <div style="font-size:11px; color:var(--text-muted);">Unmounts partitions & enforces kernel read-only mode to prevent Spotlight / automount writes.</div>
+          </div>
+          <label style="position:relative; display:inline-block; width:44px; height:24px; cursor:pointer;">
+            <input type="checkbox" id="acq-toggle-swb" checked style="opacity:0; width:0; height:0;" />
+            <span style="position:absolute; inset:0; background:#334155; border-radius:24px; transition:0.3s;" id="acq-swb-slider"></span>
+          </label>
+        </div>
+
+        <!-- Selected Device Status Banner -->
+        <div style="background:rgba(15, 23, 42, 0.7); border:1px solid #1e293b; border-radius:6px; padding:8px 12px; display:flex; align-items:center; justify-content:space-between; font-size:11.5px;">
+          <span style="color:var(--text-muted);">Target Storage Drive:</span>
+          <span id="acq-selected-device-label" style="color:var(--accent-amber); font-weight:600; font-family:var(--font-mono);">None Selected — Click a device above</span>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:8px;">
+          <button type="button" class="btn-cancel-modal" onclick="window.EvidenceManager.closeAcquisitionWizard()">Cancel</button>
+          <button type="button" id="btn-start-imaging" onclick="window.EvidenceManager.launchAcquisition()" disabled style="background:rgba(99,102,241,0.3); color:#94a3b8; border:1px solid rgba(99,102,241,0.2); padding:8px 18px; border-radius:6px; font-weight:600; font-size:12px; cursor:not-allowed; display:flex; align-items:center; gap:6px;">
+            <span>⚠️ Select a Drive to Connect</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 2: Live Telemetry & Progress Display -->
+      <div id="acq-step-progress" style="display:none; flex-direction:column; gap:14px;">
+        <div class="acq-telemetry-grid">
+          <div class="acq-telemetry-box">
+            <div class="acq-telemetry-label">Status</div>
+            <div class="acq-telemetry-value" id="acq-stat-status" style="font-size:14px; color:#c084fc;">IMAGING</div>
+          </div>
+          <div class="acq-telemetry-box">
+            <div class="acq-telemetry-label">Throughput Speed</div>
+            <div class="acq-telemetry-value" id="acq-stat-speed">0.0 MB/s</div>
+          </div>
+          <div class="acq-telemetry-box">
+            <div class="acq-telemetry-label">Estimated Time (ETA)</div>
+            <div class="acq-telemetry-value" id="acq-stat-eta">Calculating...</div>
+          </div>
+          <div class="acq-telemetry-box">
+            <div class="acq-telemetry-label">Bad Sectors (Zero-Filled)</div>
+            <div class="acq-telemetry-value" id="acq-stat-bad" style="color:#10b981;">0</div>
+          </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <div style="display:flex; justify-content:space-between; font-size:11.5px; font-weight:600;">
+            <span id="acq-progress-bytes">0 B / 0 B</span>
+            <span id="acq-progress-pct" style="color:var(--accent-cyan);">0.00%</span>
+          </div>
+          <div class="acq-progress-track">
+            <div class="acq-progress-fill" id="acq-progress-bar" style="width:0%;"></div>
+          </div>
+        </div>
+
+        <!-- Live Cryptographic Hashes -->
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div>
+            <div style="font-size:10.5px; font-weight:600; color:var(--text-muted); margin-bottom:2px;">LIVE CRYPTOGRAPHIC SHA-256 DIGEST</div>
+            <div class="acq-hash-preview" id="acq-hash-sha256">Computing streaming digest...</div>
+          </div>
+          <div>
+            <div style="font-size:10.5px; font-weight:600; color:var(--text-muted); margin-bottom:2px;">LIVE CRYPTOGRAPHIC MD5 DIGEST</div>
+            <div class="acq-hash-preview" id="acq-hash-md5">Computing streaming digest...</div>
+          </div>
+        </div>
+
+        <!-- Footer Actions -->
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
+          <button type="button" id="btn-cancel-imaging" onclick="window.EvidenceManager.cancelActiveAcquisition()" style="background:rgba(239, 68, 68, 0.15); border:1px solid rgba(239, 68, 68, 0.4); color:#ef4444; padding:6px 14px; border-radius:6px; font-size:11.5px; cursor:pointer; font-weight:600;">
+            Cancel Acquisition
+          </button>
+          <button type="button" id="btn-auto-ingest" onclick="window.EvidenceManager.completeAndAutoIngest()" style="display:none; background:linear-gradient(135deg, #10b981, #06b6d4); color:#fff; border:none; padding:8px 18px; border-radius:6px; font-weight:600; font-size:12px; cursor:pointer;">
+            ✅ Auto-Ingest into Case & Parse Timeline
+          </button>
+        </div>
       </div>
     </div>
   </div>
