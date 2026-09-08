@@ -1301,23 +1301,23 @@ export const EvidenceManager = {
       }
     }
 
-    const activeCase = this.casesList.find(c => c.id === this.activeCaseId);
+    const activeCase = this.casesList ? this.casesList.find(c => c.id === this.activeCaseId) : null;
     const examinerInput = document.getElementById("report-examiner-name");
     const agencyInput = document.getElementById("report-examiner-agency");
     const firInput = document.getElementById("report-seizure-memo");
     const stationInput = document.getElementById("report-police-station");
 
-    if (examinerInput && activeCase) examinerInput.value = activeCase.examiner_name || "Lead Forensic Examiner";
-    if (agencyInput && activeCase) agencyInput.value = activeCase.police_station || "State Cyber Forensic Science Laboratory";
-    if (firInput && activeCase) firInput.value = activeCase.fir_number || `MEMO-${activeCase.case_number}`;
-    if (stationInput && activeCase) stationInput.value = activeCase.police_station || activeCase.district_state || "DFSL Cyber Crime Unit";
+    if (examinerInput) examinerInput.value = activeCase ? (activeCase.examiner_name || "Lead Forensic Examiner") : "";
+    if (agencyInput) agencyInput.value = activeCase ? (activeCase.police_station || "State Cyber Forensic Science Laboratory") : "";
+    if (firInput) firInput.value = activeCase ? (activeCase.fir_number || `MEMO-${activeCase.case_number}`) : "";
+    if (stationInput) stationInput.value = activeCase ? (activeCase.police_station || activeCase.district_state || "DFSL Cyber Crime Unit") : "";
 
     const statEvidence = document.getElementById("report-stat-evidence");
     const statSha256 = document.getElementById("report-stat-sha256");
     const statChannels = document.getElementById("report-stat-channels");
 
-    const firstEv = this.evidenceList && this.evidenceList[0];
-    if (statEvidence) statEvidence.innerText = firstEv ? `${firstEv.evidence_number} (${firstEv.file_path.split('/').pop()})` : "No Evidence Linked";
+    const firstEv = this.evidenceList && this.evidenceList.length > 0 ? this.evidenceList[0] : null;
+    if (statEvidence) statEvidence.innerText = firstEv ? `${firstEv.evidence_number} (${(firstEv.file_path || '').split('/').pop()})` : "No Evidence Linked";
     if (statSha256) statSha256.innerText = firstEv?.sha256_hash ? firstEv.sha256_hash.substring(0, 24) + "..." : "Awaiting Ingestion Hash";
     if (statChannels) statChannels.innerText = firstEv ? `${firstEv.total_channels || 4} CH / ${firstEv.recovered_clips_count || 0} Clips` : "0 CH / 0 Clips";
   },
