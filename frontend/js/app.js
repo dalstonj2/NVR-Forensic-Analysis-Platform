@@ -267,7 +267,14 @@ class App {
                     </tr>
                   </thead>
                   <tbody>
-                    ${mockData.cases.map(c => `
+                    ${mockData.cases.length === 0 ? `
+                      <tr>
+                        <td colspan="7" style="text-align:center; padding:36px; color:var(--text-muted);">
+                          <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Active Forensic Cases</div>
+                          <div style="font-size:11px;">Click <strong>Create Forensic Case</strong> or ingest evidence to initialize an investigation ledger.</div>
+                        </td>
+                      </tr>
+                    ` : mockData.cases.map(c => `
                       <tr style="cursor:pointer;" class="case-row" data-case-id="${c.id}">
                         <td class="mono-cell"><strong>${c.id}</strong></td>
                         <td style="font-weight:600;">${c.title}</td>
@@ -319,7 +326,7 @@ class App {
                 </div>
                 <div style="display:flex; justify-content:space-between;">
                   <span>Last Job Result:</span>
-                  <strong style="color:var(--accent-emerald);">142 Streams / 3 Carves</strong>
+                  <strong style="color:var(--accent-emerald);">Standby (0 Jobs)</strong>
                 </div>
               </div>
               <button class="btn btn-secondary btn-sm" style="width:100%;" id="btn-goto-parsers">Open Examination Console</button>
@@ -338,7 +345,11 @@ class App {
               </div>
 
               <div class="activity-feed-list">
-                ${mockData.auditLogs.slice(0, 3).map(log => `
+                ${mockData.auditLogs.length === 0 ? `
+                  <div style="padding:20px; text-align:center; color:var(--text-muted); font-size:11.5px; border:1px dashed var(--border-subtle); border-radius:var(--radius-md);">
+                    No audit records yet. All examiner actions and hash checks will record here.
+                  </div>
+                ` : mockData.auditLogs.slice(0, 3).map(log => `
                   <div class="activity-item">
                     <div class="activity-icon-badge ${log.action.includes('VERIFIED') || log.action.includes('SEALED') ? 'success' : 'info'}">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
@@ -557,14 +568,14 @@ class App {
                 <div class="form-group">
                   <label class="form-label">Associate with Forensic Case <span class="required-star">*</span></label>
                   <select class="form-control" id="select-case-assoc">
-                    ${mockData.cases.map(c => `
+                    ${mockData.cases.length === 0 ? `<option value="">No active cases (Create case first)</option>` : mockData.cases.map(c => `
                       <option value="${c.id}">${c.id} - ${c.title}</option>
                     `).join('')}
                   </select>
                 </div>
                 <div class="form-group">
                   <label class="form-label">Evidence Tag / Item Identifier <span class="required-star">*</span></label>
-                  <input type="text" class="form-control" value="EVID-2026-08842-HDD01" required />
+                  <input type="text" class="form-control" id="input-reg-evidence-num" placeholder="e.g. EVD-001" required />
                 </div>
               </div>
 
@@ -580,7 +591,7 @@ class App {
                 </div>
                 <div class="form-group">
                   <label class="form-label">Source Hardware Serial Number</label>
-                  <input type="text" class="form-control" value="WDC-WD40PURZ-85AKKY0-SN982341" />
+                  <input type="text" class="form-control" placeholder="e.g. WDC-WD40PURZ-85AKKY0" />
                 </div>
               </div>
 
@@ -599,11 +610,11 @@ class App {
               <div class="form-row">
                 <div class="form-group">
                   <label class="form-label">Acquisition Date & Time</label>
-                  <input type="datetime-local" class="form-control" value="2026-08-23T14:20" />
+                  <input type="datetime-local" class="form-control" />
                 </div>
                 <div class="form-group">
                   <label class="form-label">Evidence Custodian / Tech</label>
-                  <input type="text" class="form-control" value="Evidence Tech K. Patel" />
+                  <input type="text" class="form-control" placeholder="e.g. Lead Examiner" />
                 </div>
               </div>
 
@@ -628,11 +639,11 @@ class App {
             <div style="display:flex; flex-direction:column; gap:12px; font-size:12px;">
               <div style="background:var(--bg-app); padding:12px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
                 <span style="color:var(--text-muted); font-size:11px; display:block;">DETECTED IMAGE FORMAT</span>
-                <strong style="color:var(--text-primary); font-size:13px;">Raw DD Bitstream (512B Sectors)</strong>
+                <strong style="color:var(--text-primary); font-size:13px;">Awaiting Ingestion</strong>
               </div>
               <div style="background:var(--bg-app); padding:12px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
                 <span style="color:var(--text-muted); font-size:11px; display:block;">ESTIMATED SECTOR COUNT</span>
-                <strong style="color:var(--text-primary); font-size:13px; font-family:var(--font-mono);">7,814,037,168 LBA</strong>
+                <strong style="color:var(--text-primary); font-size:13px; font-family:var(--font-mono);">0 LBA</strong>
               </div>
               <div style="background:var(--bg-app); padding:12px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
                 <span style="color:var(--text-muted); font-size:11px; display:block;">HARDWARE WRITE BLOCKER</span>
@@ -646,7 +657,7 @@ class App {
 
     document.getElementById("form-register-evidence")?.addEventListener("submit", (e) => {
       e.preventDefault();
-      UI.showToast("Evidence EVID-2026-08842-HDD01 registered! Starting automated cryptographic hashing...", "success");
+      UI.showToast("Evidence item registered! Starting automated cryptographic hashing...", "success");
       this.navigateTo("hash-verification");
     });
     document.getElementById("btn-cancel-evidence")?.addEventListener("click", () => this.navigateTo("dashboard"));
@@ -657,6 +668,23 @@ class App {
   /* -------------------------------------------------------------------------- */
   renderEvidenceDetail(container) {
     const ev = this.currentEvidence;
+    if (!ev) {
+      container.innerHTML = `
+        <div class="view-container active-view">
+          <div class="screen-header">
+            <div class="screen-title-group">
+              <h1 class="screen-title">Evidence Details</h1>
+              <p class="screen-description">No forensic evidence item is currently selected.</p>
+            </div>
+          </div>
+          <div class="bento-card" style="text-align:center; padding:48px;">
+            <p style="color:var(--text-muted); font-size:13px;">Please ingest or select an evidence item to inspect its derived artifact tree and cryptographic lineage.</p>
+            <button class="btn btn-primary" style="margin-top:16px;" onclick="window.app && window.app.navigateTo('evidence-register')">Register New Evidence</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
     container.innerHTML = `
       <div class="view-container active-view">
         <div class="screen-header">
@@ -684,19 +712,19 @@ class App {
         <div class="evidence-detail-header-card">
           <div class="meta-spec-item">
             <span class="meta-spec-label">Vendor & Filesystem</span>
-            <span class="meta-spec-val" style="color:var(--accent-violet);">${ev.deviceInfo.vendor} (${ev.deviceInfo.filesystem})</span>
+            <span class="meta-spec-val" style="color:var(--accent-violet);">${ev.deviceInfo?.vendor || 'Unknown'} (${ev.deviceInfo?.filesystem || 'Raw'})</span>
           </div>
           <div class="meta-spec-item">
             <span class="meta-spec-label">Physical Media / Model</span>
-            <span class="meta-spec-val">${ev.sourceMedia}</span>
+            <span class="meta-spec-val">${ev.sourceMedia || 'Awaiting Device'}</span>
           </div>
           <div class="meta-spec-item">
             <span class="meta-spec-label">Capacity & Sectors</span>
-            <span class="meta-spec-val mono-cell">${ev.fileSize} (${ev.deviceInfo.totalSectors} LBA)</span>
+            <span class="meta-spec-val mono-cell">${ev.fileSize || '0 B'} (${ev.deviceInfo?.totalSectors || 0} LBA)</span>
           </div>
           <div class="meta-spec-item">
             <span class="meta-spec-label">Acquisition Custodian</span>
-            <span class="meta-spec-val">${ev.custodian}</span>
+            <span class="meta-spec-val">${ev.custodian || 'Examiner'}</span>
           </div>
         </div>
 
@@ -755,7 +783,7 @@ class App {
     `;
 
     document.getElementById("btn-reverify-detail")?.addEventListener("click", () => this.navigateTo("hash-verification"));
-    document.getElementById("btn-examine-detail")?.addEventListener("click", () => this.navigateTo("timeline"));
+    document.getElementById("btn-examine-detail")?.addEventListener("click", () => this.navigateTo("device-identification"));
     
     document.querySelectorAll(".copy-btn").forEach(btn => {
       btn.addEventListener("click", () => UI.copyToClipboard(btn.dataset.copy, "Hash"));
@@ -774,6 +802,23 @@ class App {
   /* -------------------------------------------------------------------------- */
   renderHashVerification(container) {
     const ev = this.currentEvidence;
+    if (!ev) {
+      container.innerHTML = `
+        <div class="view-container active-view">
+          <div class="screen-header">
+            <div class="screen-title-group">
+              <h1 class="screen-title">Cryptographic Hash Integrity Verification</h1>
+              <p class="screen-description">Dual-algorithm validation (SHA-256 and MD5) proving zero bit alterations.</p>
+            </div>
+          </div>
+          <div class="bento-card" style="text-align:center; padding:48px;">
+            <p style="color:var(--text-muted); font-size:13px;">No evidence file currently selected for hash calculation.</p>
+            <button class="btn btn-primary" style="margin-top:16px;" onclick="window.app && window.app.navigateTo('evidence-register')">Register & Hash Evidence</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
     container.innerHTML = `
       <div class="view-container active-view">
         <div class="screen-header">
@@ -816,8 +861,8 @@ class App {
             <div>
               <span class="form-label">Original Acquisition Hash (Intake Baseline)</span>
               <div class="hash-val-display">
-                <span>${ev.sha256}</span>
-                <button class="copy-icon-btn copy-btn" data-copy="${ev.sha256}" title="Copy SHA-256">
+                <span>${ev.sha256 || '—'}</span>
+                <button class="copy-icon-btn copy-btn" data-copy="${ev.sha256 || ''}" title="Copy SHA-256">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 </button>
               </div>
@@ -826,8 +871,8 @@ class App {
             <div>
               <span class="form-label">Current Live Verification Hash</span>
               <div class="hash-val-display">
-                <span style="color:var(--accent-emerald);">${ev.reverifiedSha256}</span>
-                <button class="copy-icon-btn copy-btn" data-copy="${ev.reverifiedSha256}" title="Copy SHA-256">
+                <span style="color:var(--accent-emerald);">${ev.reverifiedSha256 || ev.sha256 || '—'}</span>
+                <button class="copy-icon-btn copy-btn" data-copy="${ev.reverifiedSha256 || ev.sha256 || ''}" title="Copy SHA-256">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 </button>
               </div>
@@ -835,7 +880,7 @@ class App {
 
             <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--text-muted); padding-top:10px; border-top:1px solid var(--border-subtle);">
               <span>Calculation Engine: OpenSSL Streaming v3.2</span>
-              <span>Execution Time: 4m 12s</span>
+              <span>Execution Time: Standby</span>
             </div>
           </div>
 
@@ -852,8 +897,8 @@ class App {
             <div>
               <span class="form-label">Original Acquisition MD5</span>
               <div class="hash-val-display">
-                <span>${ev.md5}</span>
-                <button class="copy-icon-btn copy-btn" data-copy="${ev.md5}" title="Copy MD5">
+                <span>${ev.md5 || '—'}</span>
+                <button class="copy-icon-btn copy-btn" data-copy="${ev.md5 || ''}" title="Copy MD5">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 </button>
               </div>
@@ -862,8 +907,8 @@ class App {
             <div>
               <span class="form-label">Current Verification MD5</span>
               <div class="hash-val-display">
-                <span style="color:var(--accent-emerald);">${ev.md5}</span>
-                <button class="copy-icon-btn copy-btn" data-copy="${ev.md5}" title="Copy MD5">
+                <span style="color:var(--accent-emerald);">${ev.md5 || '—'}</span>
+                <button class="copy-icon-btn copy-btn" data-copy="${ev.md5 || ''}" title="Copy MD5">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 </button>
               </div>
@@ -871,7 +916,7 @@ class App {
 
             <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--text-muted); padding-top:10px; border-top:1px solid var(--border-subtle);">
               <span>Collision Risk Assessment: Negligible</span>
-              <span>Execution Time: 3m 04s</span>
+              <span>Execution Time: Standby</span>
             </div>
           </div>
         </div>
@@ -891,7 +936,24 @@ class App {
   /* 6. DEVICE IDENTIFICATION & SUPERBLOCK PROBE                                */
   /* -------------------------------------------------------------------------- */
   renderDeviceIdentification(container) {
-    const dev = this.currentEvidence.deviceInfo;
+    const dev = this.currentEvidence?.deviceInfo;
+    if (!dev) {
+      container.innerHTML = `
+        <div class="view-container active-view">
+          <div class="screen-header">
+            <div class="screen-title-group">
+              <h1 class="screen-title">Device Identification & Signature Probe</h1>
+              <p class="screen-description">Automated sector 0 / superblock probe results identifying proprietary DVR/NVR filesystem architectures.</p>
+            </div>
+          </div>
+          <div class="bento-card" style="text-align:center; padding:48px;">
+            <p style="color:var(--text-muted); font-size:13px;">No device information available. Ingest an evidence image to probe filesystem signatures.</p>
+            <button class="btn btn-primary" style="margin-top:16px;" onclick="window.app && window.app.navigateTo('evidence-register')">Ingest Forensic Image</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
     container.innerHTML = `
       <div class="view-container active-view">
         <div class="screen-header">
@@ -1093,7 +1155,14 @@ class App {
                 </tr>
               </thead>
               <tbody>
-                ${mockData.recordings.map(rec => `
+                ${mockData.recordings.length === 0 ? `
+                  <tr>
+                    <td colspan="9" style="text-align:center; padding:36px; color:var(--text-muted);">
+                      <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Extracted Recordings Available</div>
+                      <div style="font-size:11px;">Ingest surveillance evidence and run the Parser Engine to extract channel streams.</div>
+                    </td>
+                  </tr>
+                ` : mockData.recordings.map(rec => `
                   <tr style="cursor:pointer;" class="rec-row" data-id="${rec.id}">
                     <td class="mono-cell"><strong>${rec.id}</strong></td>
                     <td style="font-weight:600;">${rec.channelName}</td>
@@ -1615,7 +1684,14 @@ Click "Run AI Anomaly Review" to generate report.
                 </tr>
               </thead>
               <tbody>
-                ${mockData.auditLogs.map(log => `
+                ${mockData.auditLogs.length === 0 ? `
+                  <tr>
+                    <td colspan="7" style="text-align:center; padding:36px; color:var(--text-muted);">
+                      <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Chain of Custody Entries</div>
+                      <div style="font-size:11px;">Cryptographic audit log events (HMAC-SHA256 chained) will record here upon evidence intake and verification.</div>
+                    </td>
+                  </tr>
+                ` : mockData.auditLogs.map(log => `
                   <tr>
                     <td class="mono-cell"><strong>${log.id}</strong></td>
                     <td class="mono-cell" style="font-size:11px;">${log.timestamp}</td>

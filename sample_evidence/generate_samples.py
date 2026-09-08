@@ -284,17 +284,19 @@ def generate_raw_carve_sample(target_path: Path):
     print(f"✓ Generated Raw Bitstream Carve Dump: {target_path.name} ({target_path.stat().st_size:,} bytes)")
 
 
-def clean_and_generate_all():
-    """Removes old sample files and generates the fresh test suite."""
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
-    # Clean existing .raw files
+def clean_all_samples():
+    """Removes all generated .raw sample files."""
     for old_file in OUTPUT_DIR.glob("*.raw"):
         try:
             old_file.unlink()
-            print(f"Removed old sample: {old_file.name}")
-        except Exception as e:
-            print(f"Notice cleaning {old_file.name}: {e}")
+        except Exception:
+            pass
+
+
+def clean_and_generate_all():
+    """Removes old sample files and generates the fresh test suite."""
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    clean_all_samples()
 
     generate_dahua_sample(OUTPUT_DIR / "sample_dahua_dhfs.raw")
     generate_hikvision_sample(OUTPUT_DIR / "sample_hikvision_hikfs.raw")

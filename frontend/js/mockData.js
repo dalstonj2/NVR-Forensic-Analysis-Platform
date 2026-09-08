@@ -76,3 +76,5 @@ export const mockData = {
     }
   ]
 };
+
+mockData.parsers = mockData.plugins;

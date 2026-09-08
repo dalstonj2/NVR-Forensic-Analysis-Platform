@@ -31,6 +31,14 @@ TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=test_
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_test_db():
+    import sys
+    root_dir = Path(__file__).resolve().parent.parent.parent
+    if str(root_dir) not in sys.path:
+        sys.path.insert(0, str(root_dir))
+    
+    from sample_evidence.generate_samples import clean_and_generate_all, clean_all_samples
+    clean_and_generate_all()
+
     if TEST_DB_PATH.exists():
         TEST_DB_PATH.unlink()
     Base.metadata.create_all(bind=test_engine)
@@ -108,6 +116,7 @@ def setup_test_db():
                 TEST_DB_PATH.unlink()
             except PermissionError:
                 pass
+        clean_all_samples()
 
 
 @pytest.fixture
