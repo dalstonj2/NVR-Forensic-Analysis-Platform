@@ -2505,6 +2505,9 @@
         if (viewId === 'dashboard') window.EvidenceManager.loadDashboard();
         if (viewId === 'cases') window.EvidenceManager.loadCases();
         if (viewId === 'evidence') window.EvidenceManager.loadCaseEvidence(window.EvidenceManager.activeCaseId);
+        if (viewId === 'parser-engine') window.EvidenceManager.loadParserEngineView();
+        if (viewId === 'recordings') window.EvidenceManager.loadRecordingsView();
+        if (viewId === 'timeline') window.EvidenceManager.loadTimelineView();
         if (viewId === 'audit') window.EvidenceManager.loadAuditLogs();
         if (viewId === 'reports') window.EvidenceManager.syncReportsView();
       }
