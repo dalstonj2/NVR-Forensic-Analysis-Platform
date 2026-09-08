@@ -91,6 +91,55 @@ export const API = {
     }
   },
 
+  // 1.5 Cases & Evidence Retrieval
+  async listCases() {
+    return this.request("/cases/");
+  },
+
+  async listEvidence(caseId) {
+    return this.request(`/evidence/case/${caseId}`);
+  },
+
+  async getEvidence(evidenceId) {
+    return this.request(`/evidence/${evidenceId}`);
+  },
+
+  async getEvidenceChannels(evidenceId) {
+    return this.request(`/evidence/${evidenceId}/channels`);
+  },
+
+  async getEvidenceRecordings(evidenceId, channelId = null, includeDeleted = true) {
+    let q = `?include_deleted=${includeDeleted}`;
+    if (channelId) q += `&channel_id=${channelId}`;
+    return this.request(`/evidence/${evidenceId}/recordings${q}`);
+  },
+
+  async getSingleRecording(evidenceId, recordingId) {
+    return this.request(`/evidence/${evidenceId}/recordings/${recordingId}`);
+  },
+
+  async getRecordingPreview(evidenceId, recordingId) {
+    return this.request(`/evidence/${evidenceId}/recordings/${recordingId}/preview`);
+  },
+
+  getRecordingStreamUrl(evidenceId, recordingId) {
+    return `${API_BASE}/evidence/${evidenceId}/recordings/${recordingId}/stream`;
+  },
+
+  getRecordingDownloadUrl(evidenceId, recordingId) {
+    return `${API_BASE}/evidence/${evidenceId}/recordings/${recordingId}/download`;
+  },
+
+  async getCaseTimeline(caseId, params = {}) {
+    let q = new URLSearchParams();
+    if (params.startTime) q.append("start_time", params.startTime);
+    if (params.endTime) q.append("end_time", params.endTime);
+    if (params.channelId) q.append("channel_id", params.channelId);
+    if (params.includeDeleted !== undefined) q.append("include_deleted", params.includeDeleted);
+    const qs = q.toString() ? `?${q.toString()}` : "";
+    return this.request(`/timeline/case/${caseId}${qs}`);
+  },
+
   // 2. Vendor Parsers
   async listParsers() {
     return this.request("/parsers/");

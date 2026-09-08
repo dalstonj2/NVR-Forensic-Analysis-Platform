@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query, Response
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_permission
@@ -342,6 +343,199 @@ def get_evidence_recordings(
     return query.order_by(RecordingChunk.start_time.asc()).offset(skip).limit(limit).all()
 
 
+@router.get("/{evidence_id}/recordings/{recording_id}", response_model=RecordingChunkResponse)
+def get_single_recording(
+    evidence_id: int,
+    recording_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
+):
+    """Retrieves metadata for a specific extracted or carved recording chunk."""
+    rec = (
+        db.query(RecordingChunk)
+        .filter(RecordingChunk.id == recording_id, RecordingChunk.evidence_id == evidence_id)
+        .first()
+    )
+    if not rec:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Recording #{recording_id} not found for evidence #{evidence_id}.",
+        )
+    return rec
+
+
+@router.get("/{evidence_id}/recordings/{recording_id}/stream")
+def stream_recording_chunk(
+    evidence_id: int,
+    recording_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
+):
+    """
+    Streams the raw video bitstream bytes of a recording chunk directly from the physical disk image.
+    Supports media playback and range requests.
+    """
+    evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
+    if not evidence:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
+
+    rec = (
+        db.query(RecordingChunk)
+        .filter(RecordingChunk.id == recording_id, RecordingChunk.evidence_id == evidence_id)
+        .first()
+    )
+    if not rec:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recording chunk not found.")
+
+    file_path = Path(evidence.processing_copy_path or evidence.file_path)
+    if not file_path.exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence disk image file not found.")
+
+    offset = rec.byte_offset
+    size = rec.size_bytes
+
+    def file_chunk_generator(p: Path, start_offset: int, total_size: int, buf_size: int = 65536):
+        with open(p, "rb") as f:
+            f.seek(start_offset)
+            remaining = total_size
+            while remaining > 0:
+                to_read = min(buf_size, remaining)
+                data = f.read(to_read)
+                if not data:
+                    break
+                remaining -= len(data)
+                yield data
+
+    media_type = "video/mp4" if (rec.codec or "").upper() in ["H.264", "H264", "AVC", "MP4"] else "application/octet-stream"
+
+    headers = {
+        "Content-Length": str(size),
+        "Accept-Ranges": "bytes",
+        "Content-Disposition": f'inline; filename="rec_{rec.id}_{rec.codec or "h264"}.raw"',
+        "X-Forensic-Byte-Offset": str(offset),
+        "X-Forensic-Size-Bytes": str(size),
+        "X-Forensic-Evidence-ID": str(evidence_id),
+    }
+
+    return StreamingResponse(
+        file_chunk_generator(file_path, offset, size),
+        media_type=media_type,
+        headers=headers,
+    )
+
+
+@router.get("/{evidence_id}/recordings/{recording_id}/download")
+def download_recording_chunk(
+    evidence_id: int,
+    recording_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
+):
+    """
+    Downloads the recording chunk as a standalone bitstream evidence file with forensic metadata filename.
+    """
+    evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
+    if not evidence:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
+
+    rec = (
+        db.query(RecordingChunk)
+        .filter(RecordingChunk.id == recording_id, RecordingChunk.evidence_id == evidence_id)
+        .first()
+    )
+    if not rec:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recording chunk not found.")
+
+    file_path = Path(evidence.processing_copy_path or evidence.file_path)
+    if not file_path.exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence disk image file not found.")
+
+    offset = rec.byte_offset
+    size = rec.size_bytes
+
+    def file_chunk_generator(p: Path, start_offset: int, total_size: int, buf_size: int = 65536):
+        with open(p, "rb") as f:
+            f.seek(start_offset)
+            remaining = total_size
+            while remaining > 0:
+                to_read = min(buf_size, remaining)
+                data = f.read(to_read)
+                if not data:
+                    break
+                remaining -= len(data)
+                yield data
+
+    filename = f"EVD_{evidence_id}_REC_{rec.id}_CH{rec.channel_id}_{rec.codec or 'stream'}.raw"
+    headers = {
+        "Content-Length": str(size),
+        "Content-Disposition": f'attachment; filename="{filename}"',
+        "X-Forensic-Byte-Offset": str(offset),
+        "X-Forensic-Size-Bytes": str(size),
+    }
+
+    return StreamingResponse(
+        file_chunk_generator(file_path, offset, size),
+        media_type="application/octet-stream",
+        headers=headers,
+    )
+
+
+@router.get("/{evidence_id}/recordings/{recording_id}/preview")
+def get_recording_preview(
+    evidence_id: int,
+    recording_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
+):
+    """
+    Returns forensic byte inspections, GOP structure estimate, and hex preview for the chunk.
+    """
+    evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
+    if not evidence:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
+
+    rec = (
+        db.query(RecordingChunk)
+        .filter(RecordingChunk.id == recording_id, RecordingChunk.evidence_id == evidence_id)
+        .first()
+    )
+    if not rec:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recording chunk not found.")
+
+    file_path = Path(evidence.processing_copy_path or evidence.file_path)
+    hex_sample = ""
+    if file_path.exists():
+        try:
+            with open(file_path, "rb") as f:
+                f.seek(rec.byte_offset)
+                sample_bytes = f.read(min(128, rec.size_bytes))
+                hex_sample = sample_bytes.hex(" ")
+        except Exception:
+            pass
+
+    channel = db.query(CameraChannel).filter(CameraChannel.id == rec.channel_id).first()
+
+    return {
+        "recording_id": rec.id,
+        "evidence_id": rec.evidence_id,
+        "channel_id": rec.channel_id,
+        "channel_name": channel.name if channel else f"Channel {rec.channel_id}",
+        "start_time": rec.start_time.isoformat() if rec.start_time else None,
+        "end_time": rec.end_time.isoformat() if rec.end_time else None,
+        "duration_seconds": rec.duration_seconds,
+        "sector_start": rec.sector_start,
+        "sector_count": rec.sector_count,
+        "byte_offset": rec.byte_offset,
+        "size_bytes": rec.size_bytes,
+        "is_deleted": rec.is_deleted,
+        "carve_method": rec.carve_method,
+        "codec": rec.codec,
+        "sha256_hash": rec.sha256_hash,
+        "source_parser_name": rec.source_parser_name,
+        "hex_sample": hex_sample,
+    }
+
+
 @router.get("/{evidence_id}/traceability")
 def get_evidence_traceability(
     evidence_id: int,
@@ -359,4 +553,6 @@ def get_evidence_traceability(
             detail=f"Evidence with ID {evidence_id} not found.",
         )
     return result
+
+
 

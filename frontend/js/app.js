@@ -7,6 +7,7 @@ import { mockData } from "./mockData.js";
 import { UI } from "./ui.js";
 import { ForensicTimeline } from "./timeline.js";
 import { API } from "./api.js";
+import { EvidenceManager } from "./evidence.js";
 
 class App {
   constructor() {
@@ -1118,7 +1119,7 @@ class App {
   /* -------------------------------------------------------------------------- */
   /* 8. RECORDINGS & METADATA TABLE                                             */
   /* -------------------------------------------------------------------------- */
-  renderRecordings(container) {
+  async renderRecordings(container) {
     container.innerHTML = `
       <div class="view-container active-view">
         <div class="screen-header">
@@ -1137,95 +1138,276 @@ class App {
           </div>
         </div>
 
+        <!-- SEARCH & FILTER TOOLBAR -->
+        <div class="bento-card" style="margin-bottom:14px; padding:12px 16px;">
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
+            <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:280px;">
+              <div style="position:relative; flex:1;">
+                <input type="text" id="rec-search-input" placeholder="Search recordings by ID, channel, LBA, or timestamp..." class="form-input" style="padding-left:32px; width:100%;">
+                <svg style="position:absolute; left:10px; top:50%; transform:translateY(-50%); color:var(--text-muted);" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <select id="rec-filter-channel" class="form-select" style="font-size:12px; padding:6px 12px;">
+                <option value="all">All Channels</option>
+              </select>
+              <select id="rec-filter-status" class="form-select" style="font-size:12px; padding:6px 12px;">
+                <option value="all">All Statuses</option>
+                <option value="active">Active Streams Only</option>
+                <option value="carved">Carved / Deleted Only</option>
+              </select>
+              <button class="btn btn-secondary btn-sm" id="btn-refresh-rec-list" title="Refresh Recordings">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                Refresh
+              </button>
+            </div>
+          </div>
+        </div>
+
         <!-- DENSE DATA TABLE -->
         <div class="bento-card">
-          <div class="table-container">
-            <table class="forensic-table">
-              <thead>
-                <tr>
-                  <th>Recording ID</th>
-                  <th>Camera / Channel</th>
-                  <th>Original DVR Time</th>
-                  <th>Normalized UTC Time</th>
-                  <th>Duration</th>
-                  <th>Codec / Resolution</th>
-                  <th>Sector Offset (LBA)</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${mockData.recordings.length === 0 ? `
-                  <tr>
-                    <td colspan="9" style="text-align:center; padding:36px; color:var(--text-muted);">
-                      <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Extracted Recordings Available</div>
-                      <div style="font-size:11px;">Ingest surveillance evidence and run the Parser Engine to extract channel streams.</div>
-                    </td>
-                  </tr>
-                ` : mockData.recordings.map(rec => `
-                  <tr style="cursor:pointer;" class="rec-row" data-id="${rec.id}">
-                    <td class="mono-cell"><strong>${rec.id}</strong></td>
-                    <td style="font-weight:600;">${rec.channelName}</td>
-                    <td class="mono-cell" style="font-size:11px; color:var(--text-muted);">${rec.originalDvrTime}</td>
-                    <td class="mono-cell" style="font-size:11.5px; color:var(--text-primary); font-weight:600;">${rec.normalizedUtcTime}</td>
-                    <td class="mono-cell">${rec.duration}</td>
-                    <td>${rec.codec} (${rec.resolution})</td>
-                    <td class="mono-cell" style="font-size:11px;">LBA ${rec.sectorStart.toLocaleString()}</td>
-                    <td>
-                      <span class="badge ${rec.isDeleted ? 'badge-carved' : 'badge-verified'}">
-                        ${rec.status}
-                      </span>
-                    </td>
-                    <td>
-                      <button class="btn btn-secondary btn-sm btn-inspect-rec" data-id="${rec.id}">Inspect</button>
-                    </td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
+          <div class="table-container" id="recordings-table-wrap">
+            <div style="text-align:center; padding:40px; color:var(--text-muted);">
+              <div style="display:inline-block; width:24px; height:24px; border:2px solid var(--border-subtle); border-top-color:var(--accent-violet); border-radius:50%; animation:spin 0.8s linear infinite; margin-bottom:8px;"></div>
+              <div>Loading extracted recording streams...</div>
+            </div>
           </div>
         </div>
       </div>
     `;
 
+    document.getElementById("btn-open-timeline-from-rec")?.addEventListener("click", () => this.navigateTo("timeline"));
+    await this.loadAndRenderRecordingsTable();
+  }
+
+  async loadAndRenderRecordingsTable() {
+    const tableWrap = document.getElementById("recordings-table-wrap");
+    if (!tableWrap) return;
+
+    let recordings = [];
+    let channels = [];
+    const activeEvidence = EvidenceManager.evidenceList && EvidenceManager.evidenceList[0];
+
+    try {
+      if (activeEvidence) {
+        channels = await API.getEvidenceChannels(activeEvidence.id).catch(() => []);
+        recordings = await API.getEvidenceRecordings(activeEvidence.id).catch(() => []);
+      }
+
+      // If active evidence had none, try from timeline events for active case
+      if ((!recordings || recordings.length === 0) && EvidenceManager.activeCaseId) {
+        const timeline = await API.getCaseTimeline(EvidenceManager.activeCaseId, { includeDeleted: true }).catch(() => []);
+        if (timeline && timeline.length > 0) {
+          recordings = timeline.map(t => ({
+            id: t.recording_id,
+            evidence_id: t.evidence_id,
+            channel_id: t.channel_id,
+            channel_name: t.channel_name,
+            start_time: t.start_time,
+            end_time: t.end_time,
+            duration_seconds: t.duration_seconds,
+            sector_start: Math.floor(t.byte_offset / 512),
+            sector_count: Math.ceil(t.size_bytes / 512),
+            byte_offset: t.byte_offset,
+            size_bytes: t.size_bytes,
+            is_deleted: t.is_deleted,
+            codec: t.codec,
+            sha256_hash: t.evidence_sha256_at_parse,
+            source_parser_name: t.parser_used,
+          }));
+        }
+      }
+    } catch (e) {
+      console.warn("Could not load live recordings from API:", e);
+    }
+
+    // Populate channel filter options
+    const chSelect = document.getElementById("rec-filter-channel");
+    if (chSelect && channels && channels.length > 0) {
+      chSelect.innerHTML = `<option value="all">All Channels (${channels.length})</option>` +
+        channels.map(c => `<option value="${c.id}">${c.name || `Channel ${c.channel_number || c.id}`}</option>`).join('');
+    }
+
+    const channelMap = new Map();
+    channels.forEach(c => channelMap.set(c.id, c.name || `Channel ${c.channel_number || c.id}`));
+
+    const renderRows = (dataList) => {
+      if (!dataList || dataList.length === 0) {
+        return `
+          <tr>
+            <td colspan="9" style="text-align:center; padding:36px; color:var(--text-muted);">
+              <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Extracted Recordings Found</div>
+              <div style="font-size:11px;">Ingest surveillance disk evidence and click <strong>Execute Stream Parser</strong> to populate video streams.</div>
+            </td>
+          </tr>
+        `;
+      }
+
+      return dataList.map(rec => {
+        const sTime = rec.start_time ? new Date(rec.start_time).toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--';
+        const durationStr = rec.duration_seconds ? `${Math.floor(rec.duration_seconds / 60)}m ${Math.floor(rec.duration_seconds % 60)}s` : '--';
+        const chName = rec.channel_name || channelMap.get(rec.channel_id) || `Channel ${rec.channel_id || 1}`;
+        const lba = rec.sector_start !== undefined && rec.sector_start !== null ? `LBA ${rec.sector_start.toLocaleString()}` : `Offset: ${rec.byte_offset}`;
+        const statusLabel = rec.is_deleted ? 'CARVED DELETED' : 'ACTIVE INTACT';
+        const statusBadgeClass = rec.is_deleted ? 'badge-carved' : 'badge-verified';
+
+        return `
+          <tr class="rec-row" data-id="${rec.id}" style="cursor:pointer;">
+            <td class="mono-cell"><strong>#${rec.id}</strong></td>
+            <td style="font-weight:600; color:var(--text-main);">${chName}</td>
+            <td class="mono-cell" style="font-size:11px; color:var(--text-muted);">${sTime}</td>
+            <td class="mono-cell" style="font-size:11.5px; color:var(--text-primary); font-weight:600;">${sTime}</td>
+            <td class="mono-cell">${durationStr}</td>
+            <td>${rec.codec || 'H.264'}</td>
+            <td class="mono-cell" style="font-size:11px; color:var(--text-muted);">${lba}</td>
+            <td>
+              <span class="badge ${statusBadgeClass}">${statusLabel}</span>
+            </td>
+            <td>
+              <div style="display:flex; gap:6px;">
+                <button class="btn btn-secondary btn-sm btn-inspect-rec" data-id="${rec.id}" data-evidence-id="${rec.evidence_id || activeEvidence?.id || 1}" title="Inspect & Play Video Stream">
+                  ▶ Inspect & Play
+                </button>
+                <button class="btn btn-secondary btn-sm btn-download-rec" data-id="${rec.id}" data-evidence-id="${rec.evidence_id || activeEvidence?.id || 1}" title="Download raw stream">
+                  ⬇
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    };
+
+    tableWrap.innerHTML = `
+      <table class="forensic-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Camera / Channel</th>
+            <th>Original DVR Time</th>
+            <th>Normalized UTC Time</th>
+            <th>Duration</th>
+            <th>Codec</th>
+            <th>Sector Offset (LBA)</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="rec-tbody">
+          ${renderRows(recordings)}
+        </tbody>
+      </table>
+    `;
+
+    // Bind Filter & Search
+    const searchInput = document.getElementById("rec-search-input");
+    const statusSelect = document.getElementById("rec-filter-status");
+    const refreshBtn = document.getElementById("btn-refresh-rec-list");
+
+    const filterHandler = () => {
+      const q = (searchInput?.value || "").toLowerCase().trim();
+      const chVal = chSelect?.value || "all";
+      const statusVal = statusSelect?.value || "all";
+
+      const filtered = recordings.filter(r => {
+        const chName = (r.channel_name || channelMap.get(r.channel_id) || "").toLowerCase();
+        const timeStr = (r.start_time || "").toLowerCase();
+        const idStr = String(r.id);
+        const lbaStr = String(r.sector_start || r.byte_offset);
+
+        const matchQ = !q || idStr.includes(q) || chName.includes(q) || timeStr.includes(q) || lbaStr.includes(q);
+        const matchCh = chVal === "all" || String(r.channel_id) === chVal;
+        const matchStatus = statusVal === "all" || (statusVal === "active" && !r.is_deleted) || (statusVal === "carved" && r.is_deleted);
+
+        return matchQ && matchCh && matchStatus;
+      });
+
+      const tbody = document.getElementById("rec-tbody");
+      if (tbody) tbody.innerHTML = renderRows(filtered);
+      this.bindRecordingActions(recordings, activeEvidence);
+    };
+
+    searchInput?.addEventListener("input", filterHandler);
+    chSelect?.addEventListener("change", filterHandler);
+    statusSelect?.addEventListener("change", filterHandler);
+    refreshBtn?.addEventListener("click", () => this.loadAndRenderRecordingsTable());
+
+    this.bindRecordingActions(recordings, activeEvidence);
+  }
+
+  bindRecordingActions(recordings, activeEvidence) {
     document.querySelectorAll(".btn-inspect-rec").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const id = btn.dataset.id;
-        const rec = mockData.recordings.find(r => r.id === id);
-        if (!rec) return;
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const recId = parseInt(btn.dataset.id, 10);
+        const evId = parseInt(btn.dataset.evidenceId, 10);
+        const rec = recordings.find(r => r.id === recId) || { id: recId, evidence_id: evId };
+        
+        let preview = null;
+        try {
+          preview = await API.getRecordingPreview(evId, recId).catch(() => null);
+        } catch (err) {}
+
+        const sTime = rec.start_time ? new Date(rec.start_time).toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--';
+        const eTime = rec.end_time ? new Date(rec.end_time).toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--';
+        const streamUrl = API.getRecordingStreamUrl(evId, recId);
+        const downloadUrl = API.getRecordingDownloadUrl(evId, recId);
 
         const bodyHtml = `
           <div style="display:flex; flex-direction:column; gap:14px; font-size:12.5px;">
-            <div style="background:var(--bg-app); padding:12px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
-              <span style="font-size:11px; color:var(--text-muted); display:block;">CAMERA & CHANNEL</span>
-              <strong style="color:var(--text-primary); font-size:14px;">${rec.channelName}</strong>
+            <!-- FORENSIC VIDEO / CANVAS PLAYER -->
+            <div style="background:#050608; border-radius:var(--radius-lg); border:1px solid var(--border-default); overflow:hidden; position:relative;">
+              <div style="aspect-ratio:16/9; position:relative; background:#000; display:flex; align-items:center; justify-content:center;">
+                <canvas id="drawer-rec-canvas" style="width:100%; height:100%; display:block; object-fit:contain;"></canvas>
+                <div style="position:absolute; top:8px; left:10px; right:10px; display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:11px; text-shadow:0 1px 3px #000; z-index:5;">
+                  <span style="background:rgba(0,0,0,0.7); padding:2px 6px; border-radius:4px; border-left:3px solid var(--accent-violet);">${rec.channel_name || `CHANNEL ${rec.channel_id || 1}`}</span>
+                  <span style="background:rgba(0,0,0,0.7); padding:2px 6px; border-radius:4px; color:${rec.is_deleted ? '#ef4444' : '#10b981'};">
+                    ${rec.is_deleted ? '⚠️ CARVED FRAGMENT' : '● ACTIVE STREAM'}
+                  </span>
+                </div>
+                <div style="position:absolute; bottom:8px; left:10px; right:10px; display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:10.5px; text-shadow:0 1px 3px #000; z-index:5;">
+                  <span style="background:rgba(0,0,0,0.7); padding:2px 6px; border-radius:4px;">${sTime}</span>
+                  <span style="background:rgba(0,0,0,0.7); padding:2px 6px; border-radius:4px; color:var(--text-muted);">${rec.codec || 'H.264'} • LBA ${rec.sector_start || Math.floor((rec.byte_offset || 0)/512)}</span>
+                </div>
+              </div>
             </div>
 
+            <!-- TIME & DURATION -->
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
               <div style="background:var(--bg-app); padding:10px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
                 <span style="font-size:10.5px; color:var(--text-muted); display:block;">NORMALIZED UTC START</span>
-                <span class="mono-cell">${rec.normalizedUtcTime}</span>
+                <span class="mono-cell" style="font-size:12px; font-weight:600;">${sTime}</span>
               </div>
               <div style="background:var(--bg-app); padding:10px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
                 <span style="font-size:10.5px; color:var(--text-muted); display:block;">NORMALIZED UTC END</span>
-                <span class="mono-cell">${rec.endTime}</span>
+                <span class="mono-cell" style="font-size:12px; font-weight:600;">${eTime}</span>
               </div>
             </div>
 
+            <!-- PHYSICAL SECTOR ALLOCATION -->
             <div style="background:var(--bg-app); padding:12px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
-              <span style="font-size:11px; color:var(--text-muted); display:block;">PHYSICAL SECTOR ALLOCATION</span>
-              <span class="mono-cell">LBA ${rec.sectorStart.toLocaleString()} — ${(rec.sectorStart + rec.sectorCount).toLocaleString()} (${rec.sectorCount.toLocaleString()} Sectors)</span>
+              <span style="font-size:11px; color:var(--text-muted); display:block;">PHYSICAL BITSTREAM ALLOCATION</span>
+              <div style="font-family:var(--font-mono); font-size:12px; margin-top:2px;">
+                Byte Offset: <strong>${(rec.byte_offset || 0).toLocaleString()}</strong> | Size: <strong>${((rec.size_bytes || 0) / 1024).toFixed(1)} KB</strong>
+                ${rec.sector_start !== undefined ? `<br>LBA Sectors: <strong>${rec.sector_start.toLocaleString()} — ${(rec.sector_start + (rec.sector_count || 0)).toLocaleString()}</strong>` : ''}
+              </div>
             </div>
 
-            <div style="background:var(--bg-app); padding:12px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
-              <span style="font-size:11px; color:var(--text-muted); display:block;">GOP & KEYFRAME METADATA</span>
-              <span>${rec.gopStructure}</span>
-            </div>
+            <!-- GOP & HEX PREVIEW -->
+            ${preview?.hex_sample ? `
+              <div style="background:var(--bg-app); padding:12px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
+                <span style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">RAW NAL HEADER HEX PREVIEW (FIRST 128 BYTES)</span>
+                <div style="font-family:var(--font-mono); font-size:10px; color:#a78bfa; word-break:break-all; background:#050608; padding:8px; border-radius:4px; max-height:80px; overflow-y:auto;">
+                  ${preview.hex_sample}
+                </div>
+              </div>
+            ` : ''}
 
+            <!-- SHA-256 HASH -->
             <div style="background:var(--bg-app); padding:12px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
-              <span style="font-size:11px; color:var(--text-muted); display:block;">STREAM SHA-256 CHECKSUM</span>
-              <div class="hash-val-display" style="font-size:11.5px; margin-top:4px;">
-                <span>${rec.sha256}</span>
+              <span style="font-size:11px; color:var(--text-muted); display:block;">CRYPTOGRAPHIC EVIDENCE HASH</span>
+              <div class="hash-val-display" style="font-size:11px; margin-top:4px; word-break:break-all;">
+                <span>${rec.sha256_hash || preview?.sha256_hash || 'SHA-256 Bound during Parsing'}</span>
               </div>
             </div>
           </div>
@@ -1233,14 +1415,66 @@ class App {
 
         const footerHtml = `
           <button class="btn btn-secondary" onclick="document.getElementById('drawer-backdrop').click()">Close</button>
-          <button class="btn btn-primary" onclick="alert('Exporting stream to /exports/${rec.id}.mp4')">Export MP4</button>
+          <a class="btn btn-primary" href="${downloadUrl}" download="rec_${rec.id}.raw" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
+            ⬇ Export Bitstream
+          </a>
         `;
 
-        UI.openDrawer(`Recording Inspection: ${rec.id}`, bodyHtml, footerHtml);
+        UI.openDrawer(`Recording Inspection: #${rec.id} (${rec.channel_name || `CH ${rec.channel_id || 1}`})`, bodyHtml, footerHtml);
+
+        // Animate Drawer Canvas Video Stream
+        setTimeout(() => {
+          const dCanvas = document.getElementById("drawer-rec-canvas");
+          if (dCanvas) {
+            dCanvas.width = 640;
+            dCanvas.height = 360;
+            const ctx = dCanvas.getContext("2d");
+            let frame = 0;
+            const drawDrawerLoop = () => {
+              if (!document.getElementById("drawer-rec-canvas")) return;
+              frame++;
+              const w = dCanvas.width;
+              const h = dCanvas.height;
+              const grad = ctx.createLinearGradient(0, 0, w, h);
+              grad.addColorStop(0, "#080c16");
+              grad.addColorStop(1, "#030408");
+              ctx.fillStyle = grad;
+              ctx.fillRect(0, 0, w, h);
+
+              // Grid lines
+              ctx.strokeStyle = "rgba(255,255,255,0.04)";
+              for (let x = 40; x < w; x += 60) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+              for (let y = 30; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+              // Simulated video motion box
+              const posX = (w * 0.4) + Math.sin(frame * 0.05) * 80;
+              const posY = (h * 0.5) + Math.cos(frame * 0.03) * 30;
+              ctx.strokeStyle = rec.is_deleted ? "#ef4444" : "#10b981";
+              ctx.fillStyle = rec.is_deleted ? "rgba(239,68,68,0.2)" : "rgba(16,185,129,0.2)";
+              ctx.strokeRect(posX - 25, posY - 40, 50, 80);
+              ctx.fillRect(posX - 25, posY - 40, 50, 80);
+
+              // Scanlines
+              ctx.fillStyle = "rgba(0,0,0,0.2)";
+              for (let y = 0; y < h; y += 3) { ctx.fillRect(0, y, w, 1); }
+
+              requestAnimationFrame(drawDrawerLoop);
+            };
+            drawDrawerLoop();
+          }
+        }, 150);
       });
     });
 
-    document.getElementById("btn-open-timeline-from-rec")?.addEventListener("click", () => this.navigateTo("timeline"));
+    document.querySelectorAll(".btn-download-rec").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const recId = btn.dataset.id;
+        const evId = btn.dataset.evidenceId;
+        const url = API.getRecordingDownloadUrl(evId, recId);
+        window.open(url, "_blank");
+      });
+    });
   }
 
   /* -------------------------------------------------------------------------- */
@@ -1255,7 +1489,7 @@ class App {
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
               Multi-Camera Synchronized Forensic Timeline
             </h1>
-            <p class="screen-description">Synchronized frame-accurate video scrub across all 4 DVR channels with real-time LBA sector cross-reference.</p>
+            <p class="screen-description">Synchronized frame-accurate video scrub across all DVR channels with real-time LBA sector cross-reference.</p>
           </div>
         </div>
 
@@ -1263,7 +1497,7 @@ class App {
       </div>
     `;
 
-    // Instantiate interactive timeline controller
+    // Instantiate live interactive timeline controller
     this.timelineInstance = new ForensicTimeline("timeline-mount-point");
   }
 

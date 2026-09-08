@@ -14,6 +14,57 @@ export const EvidenceManager = {
   casesList: [],
   evidenceList: [],
   selectedEvidenceId: null,
+  channelsList: [],
+  recordingsList: [],
+
+  async loadChannels(evidenceId) {
+    if (!evidenceId) return [];
+    try {
+      const res = await this.fetchWithAuth(`/evidence/${evidenceId}/channels`);
+      if (res.ok) {
+        this.channelsList = await res.json();
+        return this.channelsList;
+      }
+    } catch (e) {
+      console.warn(`Failed to load channels for evidence ${evidenceId}:`, e);
+    }
+    return [];
+  },
+
+  async loadRecordings(evidenceId, channelId = null, includeDeleted = true) {
+    if (!evidenceId) return [];
+    try {
+      let q = `?include_deleted=${includeDeleted}`;
+      if (channelId) q += `&channel_id=${channelId}`;
+      const res = await this.fetchWithAuth(`/evidence/${evidenceId}/recordings${q}`);
+      if (res.ok) {
+        this.recordingsList = await res.json();
+        return this.recordingsList;
+      }
+    } catch (e) {
+      console.warn(`Failed to load recordings for evidence ${evidenceId}:`, e);
+    }
+    return [];
+  },
+
+  async loadTimeline(caseId, params = {}) {
+    if (!caseId) return [];
+    try {
+      let q = new URLSearchParams();
+      if (params.startTime) q.append("start_time", params.startTime);
+      if (params.endTime) q.append("end_time", params.endTime);
+      if (params.channelId) q.append("channel_id", params.channelId);
+      if (params.includeDeleted !== undefined) q.append("include_deleted", params.includeDeleted);
+      const qs = q.toString() ? `?${q.toString()}` : "";
+      const res = await this.fetchWithAuth(`/timeline/case/${caseId}${qs}`);
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (e) {
+      console.warn(`Failed to load timeline for case ${caseId}:`, e);
+    }
+    return [];
+  },
 
   async login() {
     try {
