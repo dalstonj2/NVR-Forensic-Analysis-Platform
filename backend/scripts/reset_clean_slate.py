@@ -25,8 +25,8 @@ def reset_to_clean_slate():
             db_path.unlink()
             print(f"✓ Removed existing database: {db_path.name}")
 
-    # 3. Clean processing copies and export caches
-    for target_dir in [settings.DATA_DIR / "processing_copies", settings.EXPORT_DIR, settings.TEMP_DIR]:
+    # 3. Clean processing copies, uploads, and export caches
+    for target_dir in [settings.DATA_DIR / "processing_copies", settings.DATA_DIR / "uploads", settings.EXPORT_DIR, settings.TEMP_DIR]:
         if target_dir.exists():
             for item in target_dir.iterdir():
                 if item.is_file():

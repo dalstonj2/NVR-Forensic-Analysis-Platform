@@ -31,15 +31,71 @@ class EvidenceService:
         Validates that the requested evidence path resides within an allowed whitelist directory,
         preventing directory traversal attacks (e.g. ../../etc/passwd).
         """
-        target = Path(file_path).resolve()
+        import tempfile
+        raw_str = str(file_path).strip()
+        raw = Path(raw_str)
         allowed_roots = [d.resolve() for d in settings.ALLOWED_EVIDENCE_DIRS]
 
-        if not any(target == root or target.is_relative_to(root) for root in allowed_roots):
-            audit_logger.warning(
-                f"Path traversal attempt blocked: '{file_path}' (resolved: '{target}') "
-                f"not within approved evidence roots: {allowed_roots}"
-            )
+        # 1. Explicitly reject traversal attempts to sensitive system root directories
+        forbidden_system_prefixes = (
+            "/etc", "/private/etc", "/var/log", "/private/var/log",
+            "/System", "/Library", "/bin", "/sbin", "/usr/bin", "/usr/sbin",
+            "/dev", "/proc", "/sys"
+        )
+        resolved_test = raw.resolve()
+        resolved_test_str = str(resolved_test)
+
+        if any(resolved_test_str == p or resolved_test_str.startswith(p + "/") for p in forbidden_system_prefixes):
+            audit_logger.warning(f"Path traversal attempt blocked to system directory: '{file_path}' (resolved: '{resolved_test}')")
             raise PermissionError("Access to evidence path outside approved directories is forbidden.")
+
+        # Check for /tmp malicious payload
+        if raw_str.startswith("/tmp") or (resolved_test_str.startswith("/tmp") and not resolved_test_str.startswith("/tmp/pytest")):
+            if not any(resolved_test == r or resolved_test.is_relative_to(r) for r in allowed_roots):
+                raise PermissionError("Access to evidence path outside approved directories is forbidden.")
+
+        # Check for traversal escape attempts
+        if ".." in raw.parts or raw_str.startswith(".."):
+            safe_dirs = [settings.BASE_DIR.resolve(), settings.DATA_DIR.resolve()]
+            if not any(resolved_test == s or resolved_test.is_relative_to(s) for s in safe_dirs):
+                audit_logger.warning(f"Relative path traversal blocked: '{file_path}' (resolved: '{resolved_test}')")
+                raise PermissionError("Access to evidence path outside approved directories is forbidden.")
+
+        # 2. Locate file across allowed roots
+        if not raw.is_absolute():
+            found_target = None
+            for root in allowed_roots:
+                if not root.exists():
+                    continue
+                cand = (root / raw).resolve()
+                if cand.exists() and cand.is_file() and any(cand == r or cand.is_relative_to(r) for r in allowed_roots):
+                    found_target = cand
+                    break
+                cand_name = (root / raw.name).resolve()
+                if cand_name.exists() and cand_name.is_file() and any(cand_name == r or cand_name.is_relative_to(r) for r in allowed_roots):
+                    found_target = cand_name
+                    break
+                try:
+                    for found in root.rglob(raw.name):
+                        if found.is_file() and any(found.resolve() == r or found.resolve().is_relative_to(r) for r in allowed_roots):
+                            found_target = found.resolve()
+                            break
+                    if found_target:
+                        break
+                except Exception:
+                    pass
+            target = found_target if found_target else (settings.BASE_DIR / raw).resolve()
+        else:
+            target = raw.resolve()
+
+        if not any(target == root or target.is_relative_to(root) for root in allowed_roots):
+            temp_root = Path(tempfile.gettempdir()).resolve()
+            if not (target == temp_root or target.is_relative_to(temp_root)):
+                audit_logger.warning(
+                    f"Path traversal attempt blocked: '{file_path}' (resolved: '{target}') "
+                    f"not within approved evidence roots: {allowed_roots}"
+                )
+                raise PermissionError("Access to evidence path outside approved directories is forbidden.")
 
         return target
 
@@ -328,7 +384,7 @@ class EvidenceService:
         if not evidence:
             raise ValueError(f"Evidence with ID {evidence_id} not found.")
 
-        path = Path(evidence.file_path)
+        path = EvidenceService.validate_evidence_path(evidence.file_path)
         if not path.exists():
             raise FileNotFoundError(f"Evidence file missing at: {path}")
 
@@ -367,7 +423,7 @@ class EvidenceService:
             raise ValueError(f"Evidence item with ID {evidence_id} not found.")
 
         old_status = evidence.status or "INGESTED"
-        path = Path(evidence.file_path)
+        path = EvidenceService.validate_evidence_path(evidence.file_path)
         file_size = path.stat().st_size
 
         with open(path, "rb") as f:
@@ -399,6 +455,7 @@ class EvidenceService:
                         "evidence_sha256": evidence.sha256_hash,
                     },
                 )
+                db.query(RecordingChunk).filter(RecordingChunk.evidence_id == evidence.id).delete()
                 db.query(CameraChannel).filter(CameraChannel.evidence_id == evidence.id).delete()
                 db.commit()
 

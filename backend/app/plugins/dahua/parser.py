@@ -83,12 +83,13 @@ class DahuaDHFSPlugin(DahuaDHFSParser):
 
         # 1. Check Superblock header in sector 0
         header = stream.read(512)
-        if len(header) >= 32 and header.startswith(self.MAGIC_DHFS):
+        if len(header) >= 32 and (header.startswith(self.MAGIC_DHFS) or header.startswith(b"CPPL")):
             total_ch = struct.unpack_from("<I", header, 16)[0]
             if 1 <= total_ch <= 64:
+                prefix = "CP Plus" if header.startswith(b"CPPL") else "DHFS"
                 for i in range(1, total_ch + 1):
                     channels_found[i] = {
-                        "name": f"Camera {i:02d} (DHFS)",
+                        "name": f"Camera {i:02d} ({prefix})",
                         "codec": "H.264/H.265",
                         "resolution": "1080p",
                         "fps": 25,
@@ -103,14 +104,16 @@ class DahuaDHFSPlugin(DahuaDHFSParser):
                 idx = data.find(self.MAGIC_DHAV, pos)
                 if idx == -1 or idx + 16 > len(data):
                     break
-                ch = data[idx + 4] + 1
-                if 1 <= ch <= 64 and ch not in channels_found:
-                    channels_found[ch] = {
-                        "name": f"Camera {ch:02d}",
-                        "codec": "H.264",
-                        "resolution": "1080p",
-                        "fps": 25,
-                    }
+                parsed = self._parse_dhav_header(data, idx)
+                if parsed:
+                    ch = parsed[0]
+                    if 1 <= ch <= 64 and ch not in channels_found:
+                        channels_found[ch] = {
+                            "name": f"Camera {ch:02d}",
+                            "codec": "H.264",
+                            "resolution": "1080p",
+                            "fps": 25,
+                        }
                 pos = idx + 4
 
         if not channels_found:
@@ -132,8 +135,7 @@ class DahuaDHFSPlugin(DahuaDHFSParser):
         Parses a DHAV frame header at the given byte offset.
         DHAV Frame Header Structure (24 bytes):
           - Bytes 0-3:   Magic (b'DHAV')
-          - Byte 4:      Channel Number (0-based)
-          - Byte 5:      Frame Type (0xFD=I-Frame, 0xFC=P-Frame, 0xF0=Audio, 0xFA=Metadata)
+          - Byte 4/5:    Channel Number / Frame Type
           - Bytes 8-11:  32-bit Timestamp (Packed or Epoch)
           - Bytes 12-15: Frame Payload Length
           - Bytes 16-19: PTS (Presentation Time Stamp in milliseconds)
@@ -144,10 +146,22 @@ class DahuaDHFSPlugin(DahuaDHFSParser):
         if data[offset:offset + 4] != self.MAGIC_DHAV:
             return None
 
-        channel_num = data[offset + 4] + 1
-        frame_type_byte = data[offset + 5]
-        frame_types = {0xFD: "I-FRAME", 0xFC: "P-FRAME", 0xF0: "AUDIO", 0xFA: "METADATA"}
-        frame_type = frame_types.get(frame_type_byte, "VIDEO")
+        b4 = data[offset + 4]
+        b5 = data[offset + 5]
+        frame_types = {0xFD: "I-FRAME", 0xFC: "P-FRAME", 0xFE: "DELETED", 0xF0: "AUDIO", 0xFA: "METADATA", 0x01: "I-FRAME", 0x02: "P-FRAME"}
+
+        if b4 in frame_types:
+            frame_type = frame_types[b4]
+            channel_num = (b5 & 0x3F) + 1
+        elif b5 in frame_types:
+            frame_type = frame_types[b5]
+            channel_num = (b4 & 0x3F) + 1
+        else:
+            channel_num = (b4 & 0x3F) + 1
+            frame_type = "VIDEO"
+
+        if channel_num < 1 or channel_num > 64:
+            channel_num = 1
 
         raw_ts = struct.unpack_from("<I", data, offset + 8)[0]
         ts = decode_dahua_timestamp(raw_ts)

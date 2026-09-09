@@ -110,9 +110,20 @@ class DahuaDHFSParser(BaseDVRParser):
     def parse_channels(self, stream: BinaryIO, file_size: int) -> List[ChannelInfo]:
         stream.seek(0)
         channels_found = set()
-        
-        # Scan first 512KB for DHAV frame headers to identify active channels
-        scan_size = min(524288, file_size)
+
+        # 1. Check Superblock header in sector 0
+        header = stream.read(512)
+        if len(header) >= 32 and (header.startswith(self.MAGIC_DHFS) or header.startswith(b"CPPL")):
+            total_ch = struct.unpack_from("<I", header, 16)[0]
+            if 1 <= total_ch <= 64:
+                return [
+                    ChannelInfo(channel_number=ch, name=f"Camera {ch:02d}", codec="H.264", resolution="1920x1080", fps=25)
+                    for ch in range(1, total_ch + 1)
+                ]
+
+        # 2. Scan first 1MB for DHAV frame headers to identify active channels
+        stream.seek(0)
+        scan_size = min(1048576, file_size)
         data = stream.read(scan_size)
         
         pos = 0
@@ -121,10 +132,16 @@ class DahuaDHFSParser(BaseDVRParser):
             if idx == -1 or idx + 16 > len(data):
                 break
             
-            # Read frame header
-            # Offset +4: Frame type (1 byte)
-            # Offset +5: Channel number (1 byte)
-            ch_num = data[idx + 5] + 1  # Normalize to 1-indexed
+            b4 = data[idx + 4]
+            b5 = data[idx + 5]
+            frame_types = {0xFD, 0xFC, 0xFE, 0xF0, 0xFA, 0x01, 0x02}
+            if b4 in frame_types:
+                ch_num = (b5 & 0x3F) + 1
+            elif b5 in frame_types:
+                ch_num = (b4 & 0x3F) + 1
+            else:
+                ch_num = (b4 & 0x3F) + 1
+
             if 1 <= ch_num <= 64:
                 channels_found.add(ch_num)
             

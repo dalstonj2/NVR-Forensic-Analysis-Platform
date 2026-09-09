@@ -150,24 +150,61 @@ export const API = {
   },
 
   // 3. Parallel Carving & Quick Triage
-  async startParallelCarve(filePath, maxWorkers = 4, chunkSizeMb = 32) {
-    return this.request("/carver/parallel-carve", {
-      method: "POST",
-      body: JSON.stringify({
-        file_path: filePath,
+  async startParallelCarve(params, maxWorkers = 4, chunkSizeMb = 32, overlapKb = 64) {
+    let body = {};
+    if (typeof params === "object" && params !== null) {
+      body = {
+        file_path: params.file_path || params.filePath,
+        evidence_id: params.evidence_id || params.evidenceId,
+        max_workers: params.max_workers || params.maxWorkers || 4,
+        chunk_size_mb: params.chunk_size_mb || params.chunkSizeMb || 32,
+        overlap_kb: params.overlap_kb || params.overlapKb || 64,
+      };
+    } else {
+      body = {
+        file_path: params,
         max_workers: maxWorkers,
         chunk_size_mb: chunkSizeMb,
-      }),
+        overlap_kb: overlapKb,
+      };
+    }
+    return this.request("/carver/parallel-carve", {
+      method: "POST",
+      body: JSON.stringify(body),
     });
   },
 
-  async executeQuickTriage(filePath, timeWindowHours = 24.0) {
+  async executeQuickTriage(params, timeWindowHours = 24.0) {
+    let body = {};
+    if (typeof params === "object" && params !== null) {
+      body = {
+        file_path: params.file_path || params.filePath,
+        evidence_id: params.evidence_id || params.evidenceId,
+        time_window_hours: params.time_window_hours || params.timeWindowHours || 24.0,
+      };
+    } else {
+      body = {
+        file_path: params,
+        time_window_hours: timeWindowHours,
+      };
+    }
     return this.request("/carver/quick-triage", {
       method: "POST",
-      body: JSON.stringify({
-        file_path: filePath,
-        time_window_hours: timeWindowHours,
-      }),
+      body: JSON.stringify(body),
+    });
+  },
+
+  async acceptCarvedCandidate(data) {
+    return this.request("/carver/accept-candidate", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async rejectCarvedCandidate(data) {
+    return this.request("/carver/reject-candidate", {
+      method: "POST",
+      body: JSON.stringify(data),
     });
   },
 

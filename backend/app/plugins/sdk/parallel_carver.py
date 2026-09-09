@@ -48,7 +48,7 @@ class ChunkScanTask:
 def _scan_chunk_worker(task: ChunkScanTask) -> List[Dict[str, Any]]:
     """
     Worker process function that scans a single segment of the disk image.
-    Looks for DHAV, HKVS, UNVS, and NAL start codes.
+    Looks for DHAV, HKVS, UNVS, WST1, and raw H.264/H.265 NAL start codes.
     """
     results: List[Dict[str, Any]] = []
     read_len = task.length + task.overlap
@@ -64,16 +64,17 @@ def _scan_chunk_worker(task: ChunkScanTask) -> List[Dict[str, Any]]:
             pos = 0
 
             while pos < data_len - 32:
-                # 1. Search for DHAV
+                # 1. Search for vendor signatures
                 idx_dhav = data.find(SIG_DHAV, pos)
-                # 2. Search for HKVS
                 idx_hkvs = data.find(SIG_HKVS, pos)
-                # 3. Search for UNVS / WST
                 idx_unvs = data.find(SIG_UNVS, pos)
                 if idx_unvs == -1:
                     idx_unvs = data.find(SIG_WST1, pos)
+                
+                # 2. Search for raw NAL start code (0x00000001)
+                idx_nal = data.find(SIG_H264_4B, pos)
 
-                candidates = [i for i in [idx_dhav, idx_hkvs, idx_unvs] if i != -1]
+                candidates = [i for i in [idx_dhav, idx_hkvs, idx_unvs, idx_nal] if i != -1]
                 if not candidates:
                     break
 
@@ -141,6 +142,38 @@ def _scan_chunk_worker(task: ChunkScanTask) -> List[Dict[str, Any]]:
                         "codec": "H.264",
                     })
                     pos = min_idx + max(24, min(payload_len, 4096))
+
+                elif min_idx == idx_nal and min_idx + 5 <= data_len:
+                    nal_byte = data[min_idx + 4]
+                    nal_type = nal_byte & 0x1F
+                    hevc_type = (nal_byte >> 1) & 0x3F
+
+                    if nal_type in (7, 8, 5):  # H.264 SPS, PPS, IDR Keyframe
+                        results.append({
+                            "signature": "H264_NAL",
+                            "vendor": "Generic H.264",
+                            "channel": 1,
+                            "abs_offset": abs_offset,
+                            "raw_ts": int(time.time()),
+                            "payload_len": 65536,
+                            "pts_ms": 0,
+                            "codec": "H.264",
+                        })
+                        pos = min_idx + 4096
+                    elif hevc_type in (32, 33, 34, 19, 20):  # H.265 VPS, SPS, PPS, IDR Keyframe
+                        results.append({
+                            "signature": "H265_NAL",
+                            "vendor": "Generic H.265",
+                            "channel": 1,
+                            "abs_offset": abs_offset,
+                            "raw_ts": int(time.time()),
+                            "payload_len": 65536,
+                            "pts_ms": 0,
+                            "codec": "H.265",
+                        })
+                        pos = min_idx + 4096
+                    else:
+                        pos = min_idx + 4
                 else:
                     pos = min_idx + 4
 

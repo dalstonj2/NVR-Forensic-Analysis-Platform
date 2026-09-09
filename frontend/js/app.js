@@ -27,12 +27,12 @@ class App {
   }
 
   setupClock() {
-    const clockEl = document.getElementById("live-utc-clock");
     const update = () => {
       const now = new Date();
-      if (clockEl) {
-        clockEl.innerText = now.toISOString().replace('T', ' ').substring(0, 19) + " UTC";
-      }
+      const str = now.toISOString().replace('T', ' ').substring(0, 19) + " UTC";
+      document.querySelectorAll("#live-utc-clock, #topbar-live-clock").forEach(el => {
+        el.innerText = str;
+      });
     };
     update();
     setInterval(update, 1000);
@@ -1341,6 +1341,9 @@ class App {
         e.stopPropagation();
         const recId = parseInt(btn.dataset.id, 10);
         const evId = parseInt(btn.dataset.evidenceId, 10);
+        if (window.EvidenceManager && typeof window.EvidenceManager.inspectRecording === 'function') {
+          return window.EvidenceManager.inspectRecording(evId, recId);
+        }
         const rec = recordings.find(r => r.id === recId) || { id: recId, evidence_id: evId };
         
         let preview = null;
@@ -1513,7 +1516,15 @@ class App {
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
               Unallocated Sector Recovery & Carve Candidates
             </h1>
-            <p class="screen-description">Fragmented and deleted video streams recovered from unallocated clusters, slack space, and circular overwrite buffers.</p>
+            <p class="screen-description">Multi-core ProcessPool carving (>350 MB/s) scanning unallocated sectors, slack space, and circular overwrite buffers.</p>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="primary-action-pill-btn" id="btn-start-parallel-carve" style="padding:6px 14px; font-size:11.5px;" onclick="window.triggerParallelCarve ? window.triggerParallelCarve() : alert('Carver initializing...')">
+              ⚡ Start Multi-Core Carve (>350 MB/s)
+            </button>
+            <button class="pill-action-tag" id="btn-start-quick-triage" style="background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.3); font-size:11.5px;" onclick="window.triggerQuickTriage ? window.triggerQuickTriage() : alert('Triage initializing...')">
+              ⚡ On-Scene Quick 24h Triage
+            </button>
           </div>
         </div>
 
@@ -1527,16 +1538,80 @@ class App {
           </div>
         </div>
 
-        <div class="bento-card">
-          <div class="card-header">
-            <h3 class="card-title">Physical Disk Allocation Map</h3>
-            <span class="card-subtitle">LBA 0 — 7,814,037,168</span>
+        <!-- Carver Parameter Bar -->
+        <div class="bento-card" style="margin-bottom:16px;">
+          <div style="display:grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap:12px; margin-bottom:14px; background:rgba(0,0,0,0.2); padding:12px; border-radius:var(--radius-md); border:1px solid var(--border-card);">
+            <div>
+              <label style="font-size:10.5px; color:var(--text-muted); display:block; margin-bottom:4px; font-weight:600;">TARGET EVIDENCE IMAGE</label>
+              <select id="select-recovery-evidence" class="custom-input-field" style="width:100%; padding:6px 10px; background:var(--bg-app); border:1px solid var(--border-card); font-size:12px;">
+                <option value="">-- Select Loaded Evidence Image --</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:10.5px; color:var(--text-muted); display:block; margin-bottom:4px; font-weight:600;">CPU CORES (WORKERS)</label>
+              <select id="select-carver-workers" class="custom-input-field" style="width:100%; padding:6px 10px; background:var(--bg-app); border:1px solid var(--border-card); font-size:12px;">
+                <option value="8" selected>8 Cores (High Throughput Turbo)</option>
+                <option value="4">4 Cores (Quad-Core Balanced)</option>
+                <option value="2">2 Cores (Low Resource / Background)</option>
+                <option value="1">1 Core (Single-Thread Sequential)</option>
+                <option value="12">12 Cores (Multi-Core Workstation)</option>
+                <option value="16">16 Cores (Max Turbo 16-Thread)</option>
+                <option value="32">32 Cores (Enterprise Multi-Socket)</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:10.5px; color:var(--text-muted); display:block; margin-bottom:4px; font-weight:600;">CHUNK / FILE SCAN SIZE</label>
+              <select id="select-carver-chunk" class="custom-input-field" style="width:100%; padding:6px 10px; background:var(--bg-app); border:1px solid var(--border-card); font-size:12px;">
+                <option value="32" selected>32 MB (Standard Balanced - 64KB Overlap)</option>
+                <option value="4">4 MB (Fine Grained - Small Samples)</option>
+                <option value="8">8 MB (Low Memory / Quick Probe)</option>
+                <option value="16">16 MB (Fast Light Scan)</option>
+                <option value="64">64 MB (High-Speed NVMe / 5GB+ Disk)</option>
+                <option value="128">128 MB (High Capacity SSD / 50GB+)</option>
+                <option value="256">256 MB (Bulk Storage / 500GB+ Disk)</option>
+                <option value="512">512 MB (Multi-TB Large Disk Arrays)</option>
+                <option value="1024">1024 MB (1 GB Turbo Block Mode)</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:10.5px; color:var(--text-muted); display:block; margin-bottom:4px; font-weight:600;">TRIAGE WINDOW</label>
+              <select id="select-triage-window" class="custom-input-field" style="width:100%; padding:6px 10px; background:var(--bg-app); border:1px solid var(--border-card); font-size:12px;">
+                <option value="24" selected>Last 24 Hours</option>
+                <option value="48">Last 48 Hours</option>
+                <option value="72">Last 72 Hours</option>
+                <option value="168">Last 7 Days</option>
+              </select>
+            </div>
           </div>
 
-          <div class="sector-map-preview">
-            <div class="sector-block-segment allocated" title="Allocated Active Streams (65%)"></div>
-            <div class="sector-block-segment unallocated" title="Unallocated Free Space (25%)"></div>
-            <div class="sector-block-segment carved" title="Recovered Carved Clusters (10%)"></div>
+          <!-- Carver Engine Metrics Grid -->
+          <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:12px;">
+            <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
+              <span style="font-size:11px; color:var(--text-muted); display:block;">Active CPU Workers</span>
+              <strong id="carver-workers-readout" style="font-size:15px; color:#60a5fa;">8 Cores (ProcessPool)</strong>
+            </div>
+            <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
+              <span style="font-size:11px; color:var(--text-muted); display:block;">Scan Throughput</span>
+              <strong id="carver-throughput-readout" style="font-size:15px; color:#c084fc;">Standby (>350 MB/s Peak)</strong>
+            </div>
+            <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
+              <span style="font-size:11px; color:var(--text-muted); display:block;">Scan Elapsed Time</span>
+              <strong id="carver-elapsed-readout" style="font-size:15px; color:var(--accent-emerald);">0.000 s</strong>
+            </div>
+            <div style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
+              <span style="font-size:11px; color:var(--text-muted); display:block;">Carver Architecture</span>
+              <strong style="font-size:15px; color:var(--accent-emerald);">Lock-Free Multi-Core</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="bento-card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Unallocated Sector & Fragmented Stream Candidates</h3>
+              <span class="card-subtitle">Deep byte recovery with PTS continuity correlation across non-contiguous sectors</span>
+            </div>
+            <span id="carver-fragments-badge" class="badge badge-attention">0 RECOVERED FRAGMENTS</span>
           </div>
 
           <div class="table-container">
@@ -1545,7 +1620,7 @@ class App {
                 <tr>
                   <th>Candidate ID</th>
                   <th>Sector Range (LBA)</th>
-                  <th>Signature / Method</th>
+                  <th>Carve Method</th>
                   <th>Confidence</th>
                   <th>Inferred Channel</th>
                   <th>Time Span (UTC)</th>
@@ -1553,34 +1628,23 @@ class App {
                   <th>Actions</th>
                 </tr>
               </thead>
-              <tbody>
-                ${mockData.recoveryCandidates.map(c => `
-                  <tr>
-                    <td class="mono-cell"><strong>${c.candidateId}</strong></td>
-                    <td class="mono-cell" style="font-size:11px;">${c.sectorRange}</td>
-                    <td>${c.method}</td>
-                    <td><span class="badge ${parseInt(c.confidence) > 80 ? 'badge-verified' : 'badge-attention'}">${c.confidence}</span></td>
-                    <td>${c.channelInferred}</td>
-                    <td class="mono-cell" style="font-size:11px;">${c.startTime.substring(11, 19)} — ${c.endTime.substring(11, 19)}</td>
-                    <td>
-                      <span class="badge ${c.examinerDecision === 'ACCEPTED_AS_EVIDENCE' ? 'badge-verified' : (c.examinerDecision === 'REJECTED_FALSE_POSITIVE' ? 'badge-critical' : 'badge-attention')}">
-                        ${c.examinerDecision.replace(/_/g, ' ')}
-                      </span>
-                    </td>
-                    <td>
-                      <div style="display:flex; gap:6px;">
-                        <button class="btn btn-success btn-sm" onclick="alert('Candidate accepted into primary timeline')">Accept</button>
-                        <button class="btn btn-secondary btn-sm" onclick="alert('Flagged as false positive')">Reject</button>
-                      </div>
-                    </td>
-                  </tr>
-                `).join('')}
+              <tbody id="recovery-candidates-body">
+                <tr>
+                  <td colspan="8" style="text-align:center; padding:36px; color:var(--text-muted);">
+                    <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Carved Video Candidates</div>
+                    <div style="font-size:11px;">Select a target evidence handle and click <strong>⚡ Start Multi-Core Carve</strong> to scan unallocated sectors.</div>
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
         </div>
       </div>
     `;
+
+    if (window.EvidenceManager) {
+      window.EvidenceManager.loadRecoveryView();
+    }
   }
 
   /* -------------------------------------------------------------------------- */

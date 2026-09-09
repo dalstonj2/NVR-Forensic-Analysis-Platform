@@ -32,36 +32,41 @@ class ParserRegistry:
         """Returns metadata list of all registered parsers."""
         return [p.info for p in self._parsers.values()]
 
-    def probe_all(self, stream: BinaryIO, file_size: int) -> List[DetectionResult]:
-        """Runs probe across all registered parsers and returns detection results."""
-        results: List[DetectionResult] = []
+    def probe_all_with_parsers(self, stream: BinaryIO, file_size: int) -> List[Tuple[BaseDVRParser, DetectionResult]]:
+        """Runs probe across all registered parsers and returns parser-result tuples sorted by confidence."""
+        results: List[Tuple[BaseDVRParser, DetectionResult]] = []
         for name, parser in self._parsers.items():
             stream.seek(0)
             try:
                 result = parser.probe(stream, file_size)
                 if result.detected:
-                    results.append(result)
+                    results.append((parser, result))
             except Exception as e:
                 audit_logger.warning(f"Error probing with parser {name}: {e}")
         
         # Sort by confidence descending
-        results.sort(key=lambda x: x.confidence_score, reverse=True)
+        results.sort(key=lambda x: x[1].confidence_score, reverse=True)
         return results
+
+    def probe_all(self, stream: BinaryIO, file_size: int) -> List[DetectionResult]:
+        """Runs probe across all registered parsers and returns detection results."""
+        return [r for _, r in self.probe_all_with_parsers(stream, file_size)]
 
     def identify_best_match(
         self, stream: BinaryIO, file_size: int
     ) -> Tuple[Optional[BaseDVRParser], Optional[DetectionResult]]:
         """Identifies the highest confidence parser for a given binary stream."""
-        results = self.probe_all(stream, file_size)
-        if not results:
+        pairs = self.probe_all_with_parsers(stream, file_size)
+        if not pairs:
+            # Fallback to Generic NAL Carver if available
+            generic = self.get("Generic H.264/H.265 Raw Stream Carver")
+            if generic:
+                stream.seek(0)
+                gen_result = generic.probe(stream, file_size)
+                return generic, gen_result
             return None, None
         
-        best_result = results[0]
-        # Find matching parser
-        for parser in self._parsers.values():
-            if parser.info.name == best_result.vendor_name or best_result.vendor_name in parser.info.supported_vendors:
-                return parser, best_result
-        return None, best_result
+        return pairs[0]
 
 
 # Singleton instance

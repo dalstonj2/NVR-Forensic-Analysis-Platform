@@ -5,7 +5,6 @@
  */
 
 import { API } from "./api.js";
-import { EvidenceManager } from "./evidence.js";
 import { UI } from "./ui.js";
 
 export class ForensicTimeline {
@@ -18,7 +17,7 @@ export class ForensicTimeline {
     this.currentEpochMs = 0;
     this.minEpochMs = 0;
     this.maxEpochMs = 0;
-    this.totalDurationMs = 7200 * 1000;
+    this.totalDurationMs = 3600 * 1000;
     this.activeChannelId = null;
     this.activeViewMode = "quad"; // 'quad' | 'single'
     this.animationTimer = null;
@@ -35,7 +34,9 @@ export class ForensicTimeline {
     await this.loadData();
     this.render();
     this.attachEvents();
-    this.initCanvasFeeds();
+    if (this.channels && this.channels.length > 0) {
+      this.initCanvasFeeds();
+    }
   }
 
   renderLoading() {
@@ -51,23 +52,43 @@ export class ForensicTimeline {
 
   async loadData() {
     try {
-      const activeCaseId = EvidenceManager.activeCaseId;
+      let activeCaseId = window.EvidenceManager ? window.EvidenceManager.activeCaseId : null;
+      if (!activeCaseId) {
+        const cases = await API.listCases().catch(() => []);
+        if (cases && cases.length > 0) {
+          activeCaseId = cases[0].id;
+          if (window.EvidenceManager) window.EvidenceManager.activeCaseId = activeCaseId;
+        }
+      }
+
       if (activeCaseId) {
         // Fetch timeline events for case
-        this.timelineEvents = await API.getCaseTimeline(activeCaseId, { includeDeleted: true }).catch(() => []);
+        this.timelineEvents = await API.getCaseTimeline(activeCaseId, { includeDeleted: true }).catch(() => []) || [];
+      } else {
+        this.timelineEvents = [];
       }
 
       // Fetch channels for active evidence or case
-      const activeEvidence = EvidenceManager.evidenceList && EvidenceManager.evidenceList[0];
+      let activeEvidence = window.EvidenceManager?.evidenceList?.[0];
+      if (!activeEvidence && activeCaseId) {
+        const evList = await API.listEvidence(activeCaseId).catch(() => []);
+        if (evList && evList.length > 0) {
+          activeEvidence = evList[0];
+          if (window.EvidenceManager) window.EvidenceManager.evidenceList = evList;
+        }
+      }
+
       if (activeEvidence) {
-        this.channels = await API.getEvidenceChannels(activeEvidence.id).catch(() => []);
+        this.channels = await API.getEvidenceChannels(activeEvidence.id).catch(() => []) || [];
+      } else {
+        this.channels = [];
       }
 
       // If no channels returned from active evidence, discover from timeline events
       if ((!this.channels || this.channels.length === 0) && this.timelineEvents && this.timelineEvents.length > 0) {
         const uniqueChannels = new Map();
         this.timelineEvents.forEach(evt => {
-          if (!uniqueChannels.has(evt.channel_id)) {
+          if (evt.channel_id && !uniqueChannels.has(evt.channel_id)) {
             uniqueChannels.set(evt.channel_id, {
               id: evt.channel_id,
               channel_number: evt.channel_number || evt.channel_id,
@@ -81,32 +102,22 @@ export class ForensicTimeline {
         this.channels = Array.from(uniqueChannels.values());
       }
 
-      // If still empty, provide 4 standard channels for the workspace
-      if (!this.channels || this.channels.length === 0) {
-        this.channels = [
-          { id: 1, channel_number: 1, name: "CH 01 - Main Entrance", codec: "H.264", resolution: "1080p", fps: 25 },
-          { id: 2, channel_number: 2, name: "CH 02 - Vault Perimeter", codec: "H.265", resolution: "4K UHD", fps: 30 },
-          { id: 3, channel_number: 3, name: "CH 03 - Cash Counting Room", codec: "H.264", resolution: "1080p", fps: 25 },
-          { id: 4, channel_number: 4, name: "CH 04 - Rear Loading Dock", codec: "H.264", resolution: "720p", fps: 25 },
-        ];
-      }
-
-      // Calculate time boundaries
+      // Calculate time boundaries from real events if available
       if (this.timelineEvents && this.timelineEvents.length > 0) {
         let minT = Infinity;
         let maxT = -Infinity;
         this.timelineEvents.forEach(evt => {
           const s = new Date(evt.start_time).getTime();
           const e = new Date(evt.end_time).getTime();
-          if (s < minT) minT = s;
-          if (e > maxT) maxT = e;
+          if (!isNaN(s) && s < minT) minT = s;
+          if (!isNaN(e) && e > maxT) maxT = e;
         });
 
         if (minT !== Infinity && maxT !== -Infinity && maxT > minT) {
           this.minEpochMs = minT;
           this.maxEpochMs = maxT;
           this.totalDurationMs = maxT - minT;
-          this.currentEpochMs = minT + (this.totalDurationMs * 0.45);
+          this.currentEpochMs = minT;
         } else {
           this.setDefaultTimes();
         }
@@ -115,20 +126,65 @@ export class ForensicTimeline {
       }
     } catch (err) {
       console.warn("Timeline data load warning:", err);
+      this.channels = [];
+      this.timelineEvents = [];
       this.setDefaultTimes();
     }
   }
 
   setDefaultTimes() {
-    this.minEpochMs = new Date("2026-08-22T01:00:00Z").getTime();
-    this.maxEpochMs = new Date("2026-08-22T03:00:00Z").getTime();
-    this.totalDurationMs = this.maxEpochMs - this.minEpochMs;
-    this.currentEpochMs = this.minEpochMs + (4800 * 1000);
+    const now = Date.now();
+    this.minEpochMs = now - 3600 * 1000;
+    this.maxEpochMs = now;
+    this.totalDurationMs = 3600 * 1000;
+    this.currentEpochMs = now;
   }
 
   render() {
-    const hasActiveEvents = this.timelineEvents && this.timelineEvents.length > 0;
-    const activeCase = EvidenceManager.casesList.find(c => c.id === EvidenceManager.activeCaseId);
+    const casesList = (window.EvidenceManager && window.EvidenceManager.casesList) || [];
+    const activeCase = casesList.find(c => c.id === (window.EvidenceManager && window.EvidenceManager.activeCaseId));
+
+    // If no channels exist at all, render clean empty state
+    if (!this.channels || this.channels.length === 0) {
+      this.container.innerHTML = `
+        <div class="timeline-layout">
+          <!-- HEADER TOOLBAR -->
+          <div style="display:flex; justify-content:space-between; align-items:center; background:var(--bg-card); padding:10px 16px; border-radius:var(--radius-lg); border:1px solid var(--border-subtle);">
+            <div style="display:flex; align-items:center; gap:12px;">
+              <span class="badge badge-verified" style="font-size:11px;">
+                ${activeCase ? `CASE #${activeCase.case_number}` : 'ACTIVE EVIDENCE TIMELINE'}
+              </span>
+              <span style="font-size:13px; font-weight:600; color:var(--text-main);">
+                ${activeCase ? activeCase.title : 'Surveillance Multi-Feed Synchronization'}
+              </span>
+              <span style="font-size:11px; color:var(--text-muted); font-family:var(--font-mono);">
+                0 Feeds • 0 Video Segments
+              </span>
+            </div>
+          </div>
+
+          <!-- EMPTY STATE BANNER -->
+          <div style="padding:60px 24px; text-align:center; background:var(--bg-card); border-radius:var(--radius-lg); border:1px dashed var(--border-default); margin-top:12px;">
+            <div style="font-size:38px; margin-bottom:12px; opacity:0.85;">⏱️</div>
+            <h3 style="font-size:16px; font-weight:600; color:var(--text-main); margin-bottom:8px;">No Surveillance Recordings or Feeds Found</h3>
+            <p style="font-size:13px; color:var(--text-muted); max-width:540px; margin:0 auto 20px; line-height:1.5;">
+              No synchronized channels or video chunks have been indexed for the current case. Ingest an evidence image or run the Recovery & Carver engine to discover and timeline video streams.
+            </p>
+            <div style="display:flex; justify-content:center; gap:10px;">
+              <button class="btn btn-primary btn-sm" id="btn-timeline-goto-evidence" style="padding:7px 16px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Ingest Evidence Image
+              </button>
+              <button class="btn btn-secondary btn-sm" id="btn-timeline-goto-recovery" style="padding:7px 16px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                Open Recovery Carver
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
 
     this.container.innerHTML = `
       <div class="timeline-layout">
@@ -247,10 +303,13 @@ export class ForensicTimeline {
             </div>
           </div>
 
-          <div class="timeline-viewport" id="timeline-viewport" style="position:relative; overflow-x:auto;">
+          <div class="timeline-viewport" id="timeline-viewport">
             <!-- Time Ruler -->
             <div class="time-ruler" id="time-ruler-ticks">
-              ${this.renderRulerTicks()}
+              <div class="time-ruler-header">CHANNELS / TIME</div>
+              <div class="time-ruler-track">
+                ${this.renderRulerTicks()}
+              </div>
             </div>
 
             <!-- Stacked Camera Lanes -->
@@ -268,7 +327,7 @@ export class ForensicTimeline {
               `).join('')}
 
               <!-- Scrubber Line Cursor -->
-              <div class="timeline-scrubber-cursor" id="timeline-scrubber" style="left: 45%;">
+              <div class="timeline-scrubber-cursor" id="timeline-scrubber" style="left: calc(180px + (100% - 180px) * 0.0);">
                 <div class="scrubber-handle"></div>
               </div>
             </div>
@@ -305,70 +364,53 @@ export class ForensicTimeline {
       const pct = (i / (count - 1)) * 100;
       const t = this.minEpochMs + (this.totalDurationMs * (i / (count - 1)));
       const d = new Date(t);
-      const timeStr = d.toISOString().substring(11, 19) + ' UTC';
-      ticks.push(`<span class="ruler-tick" style="left: calc(180px + ${pct}% * (100% - 180px) / 100);">${timeStr}</span>`);
+      const timeStr = !isNaN(d.getTime()) ? d.toISOString().substring(11, 19) + ' UTC' : '--:--:-- UTC';
+      ticks.push(`<span class="ruler-tick" style="left: ${pct.toFixed(2)}%;">${timeStr}</span>`);
     }
     return ticks.join('');
   }
 
   renderRecordingBlocks() {
-    // If we have actual events from the backend, map them directly to tracks
-    if (this.timelineEvents && this.timelineEvents.length > 0) {
-      this.channels.forEach(ch => {
-        const track = document.getElementById(`track-ch-${ch.id}`);
-        if (!track) return;
+    if (!this.channels || this.channels.length === 0) return;
 
-        const eventsForChannel = this.timelineEvents.filter(
-          e => e.channel_id === ch.id || e.channel_number === ch.channel_number
-        );
+    this.channels.forEach(ch => {
+      const track = document.getElementById(`track-ch-${ch.id}`);
+      if (!track) return;
 
-        if (eventsForChannel.length > 0) {
-          track.innerHTML = eventsForChannel.map(evt => {
-            const startMs = new Date(evt.start_time).getTime();
-            const endMs = new Date(evt.end_time).getTime();
-            const leftPct = Math.max(0, Math.min(100, ((startMs - this.minEpochMs) / this.totalDurationMs) * 100));
-            const durationMs = Math.max(endMs - startMs, 30000);
-            const widthPct = Math.max(1.5, Math.min(100 - leftPct, (durationMs / this.totalDurationMs) * 100));
+      const eventsForChannel = (this.timelineEvents || []).filter(
+        e => e.channel_id === ch.id || e.channel_number === ch.channel_number
+      );
 
-            const isCarved = evt.is_deleted;
-            const blockClass = isCarved ? 'type-carved' : 'type-continuous';
-            const sStr = new Date(startMs).toISOString().substring(11, 19);
-            const eStr = new Date(endMs).toISOString().substring(11, 19);
-            const label = isCarved
-              ? `⚠️ CARVED (${sStr} - ${eStr})`
-              : `${sStr} - ${eStr} (${evt.codec || 'H.264'})`;
+      if (eventsForChannel.length > 0 && this.totalDurationMs > 0) {
+        track.innerHTML = eventsForChannel.map(evt => {
+          const startMs = new Date(evt.start_time).getTime();
+          const endMs = new Date(evt.end_time).getTime();
+          const leftPct = Math.max(0, Math.min(100, ((startMs - this.minEpochMs) / this.totalDurationMs) * 100));
+          const durationMs = Math.max(endMs - startMs, 30000);
+          const widthPct = Math.max(1.5, Math.min(100 - leftPct, (durationMs / this.totalDurationMs) * 100));
 
-            return `
-              <div class="recording-block ${blockClass}" style="left:${leftPct.toFixed(2)}%; width:${widthPct.toFixed(2)}%;" title="${isCarved ? 'Carved Deleted Video Chunk' : 'Active Continuous Stream'}: ${sStr} - ${eStr} UTC | Offset: ${evt.byte_offset} | Codec: ${evt.codec}">
-                ${label}
-              </div>
-            `;
-          }).join('');
-        } else {
-          // Fallback continuous block for channel
-          track.innerHTML = `
-            <div class="recording-block type-continuous" style="left:5%; width:90%;" title="Synchronized Active Channel Stream">
-              Intact Surveillance Stream (${ch.codec || 'H.264'})
+          const isCarved = evt.is_deleted;
+          const blockClass = isCarved ? 'type-carved' : 'type-continuous';
+          const sStr = !isNaN(startMs) ? new Date(startMs).toISOString().substring(11, 19) : '--:--:--';
+          const eStr = !isNaN(endMs) ? new Date(endMs).toISOString().substring(11, 19) : '--:--:--';
+          const label = isCarved
+            ? `⚠️ CARVED (${sStr} - ${eStr})`
+            : `${sStr} - ${eStr} (${evt.codec || 'H.264'})`;
+
+          return `
+            <div class="recording-block ${blockClass}" style="left:${leftPct.toFixed(2)}%; width:${widthPct.toFixed(2)}%;" title="${isCarved ? 'Carved Deleted Video Chunk' : 'Active Continuous Stream'}: ${sStr} - ${eStr} UTC | Offset: ${evt.byte_offset || 'N/A'} | Codec: ${evt.codec || 'H.264'}">
+              ${label}
             </div>
           `;
-        }
-      });
-    } else {
-      // Realistic default forensic scenario blocks
-      const tracks = {
-        1: `<div class="recording-block type-continuous" style="left: 0%; width: 65%;" title="Intact Stream: 01:00:00 - 02:18:00 UTC">01:00 - 02:18 (Intact Main Feed)</div>`,
-        2: `<div class="recording-block type-continuous" style="left: 10%; width: 45%;" title="Intact Stream: 01:12:00 - 02:06:00 UTC">01:12 - 02:06 (Vault Entrance)</div><div class="recording-block type-carved" style="left: 56%; width: 16%;" title="Carved Deleted Stream (0xFE DHAV): 02:07:00 - 02:26:00 UTC">⚠️ CARVED DELETED (Intrusion 02:07 - 02:26)</div>`,
-        3: `<div class="recording-block type-continuous" style="left: 0%; width: 85%;" title="Intact Stream: 01:00:00 - 02:42:00 UTC">01:00 - 02:42 (4K HEVC Intact)</div><div class="recording-block type-motion" style="left: 62%; width: 8%;" title="AI Motion Event: 02:14:22 UTC">⚡ Motion Alert</div>`,
-        4: `<div class="recording-block type-carved" style="left: 58%; width: 14%;" title="Deep Carved H.264 Fragment: 02:10:00 - 02:27:00 UTC">⚠️ CARVED (02:10 - 02:27 Dock Feed)</div>`
-      };
-
-      this.channels.forEach((ch, idx) => {
-        const t = document.getElementById(`track-ch-${ch.id}`);
-        if (t) {
-          t.innerHTML = tracks[ch.id] || tracks[(idx % 4) + 1] || `<div class="recording-block type-continuous" style="left:0%; width:80%;">Intact Stream</div>`;
-        }
-      });
-    }
+        }).join('');
+      } else {
+        track.innerHTML = `
+          <div style="font-size:10px; color:var(--text-muted); padding:4px 10px; font-style:italic; line-height:22px;">
+            No video segments indexed in current time window
+          </div>
+        `;
+      }
+    });
   }
 
   initCanvasFeeds() {
@@ -401,71 +443,71 @@ export class ForensicTimeline {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Grid Floor / Scene Lines
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
+    // Optical Camera Feed Vignette
+    const radGrad = ctx.createRadialGradient(w / 2, h / 2, w * 0.1, w / 2, h / 2, w * 0.7);
+    radGrad.addColorStop(0, "rgba(18, 26, 44, 0.95)");
+    radGrad.addColorStop(0.7, "rgba(10, 14, 24, 0.98)");
+    radGrad.addColorStop(1, "rgba(4, 6, 10, 1.0)");
+    ctx.fillStyle = radGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Perspective Grid Lines
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
     ctx.lineWidth = 1;
-    for (let x = 40; x < w; x += 60) {
+    for (let x = 40; x < w; x += 80) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, h);
       ctx.stroke();
     }
-    for (let y = 30; y < h; y += 40) {
+    for (let y = 40; y < h; y += 60) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(w, y);
       ctx.stroke();
     }
 
-    // Dynamic simulated scene motion
-    const tOffset = (this.currentEpochMs / 1000) * (index + 1) * 0.8;
-    const posX = (w * 0.35) + (Math.sin(tOffset) * 120);
-    const posY = (h * 0.45) + (Math.cos(tOffset * 0.6) * 40);
+    // High-Precision Center Crosshairs
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+    ctx.lineWidth = 1;
+    const cx = w / 2;
+    const cy = h / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - 20, cy); ctx.lineTo(cx + 20, cy);
+    ctx.moveTo(cx, cy - 20); ctx.lineTo(cx, cy + 20);
+    ctx.stroke();
 
-    // Render Simulated Surveillance Motion Object / Actor
-    ctx.save();
-    ctx.fillStyle = index === 1 ? "rgba(239, 68, 68, 0.25)" : "rgba(59, 130, 246, 0.2)";
-    ctx.strokeStyle = index === 1 ? "#ef4444" : "#3b82f6";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(posX - 25, posY - 45, 50, 90);
-    ctx.fillRect(posX - 25, posY - 45, 50, 90);
-
-    // Target Crosshairs / AI Motion Box Label
-    ctx.fillStyle = index === 1 ? "#f87171" : "#60a5fa";
-    ctx.font = "10px monospace";
-    ctx.fillText(index === 1 ? "[CARVED TARGET #02]" : `[MOTION TRK #${index + 1}]`, posX - 25, posY - 52);
-    ctx.restore();
-
-    // Scanlines Effect
-    ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
-    for (let y = 0; y < h; y += 3) {
+    // Scanline Layer
+    ctx.fillStyle = "rgba(0, 0, 0, 0.15)";
+    for (let y = 0; y < h; y += 4) {
       ctx.fillRect(0, y, w, 1);
     }
 
-    // Dynamic Noise / Static
-    const noiseData = ctx.getImageData(0, 0, w, h);
-    const d = noiseData.data;
-    for (let i = 0; i < d.length; i += 32) {
-      const v = (Math.random() - 0.5) * 15;
-      d[i] += v;
-      d[i + 1] += v;
-      d[i + 2] += v;
-    }
-    ctx.putImageData(noiseData, 0, 0);
+    // Check if an actual recording event is active at this timestamp
+    const activeEvt = (this.timelineEvents || []).find(e => {
+      if (e.channel_id !== channel.id && e.channel_number !== channel.channel_number) return false;
+      const s = new Date(e.start_time).getTime();
+      const end = new Date(e.end_time).getTime();
+      return this.currentEpochMs >= s && this.currentEpochMs <= end;
+    });
 
-    // CCTV Timestamp & Watermark inside canvas
     const dateObj = new Date(this.currentEpochMs);
-    const timeStr = dateObj.toISOString().replace('T', ' ').substring(0, 19);
-    const lba = 4400000 + Math.floor(((this.currentEpochMs - this.minEpochMs) / 1000) * 32);
+    const timeStr = !isNaN(dateObj.getTime()) ? dateObj.toISOString().replace('T', ' ').substring(0, 19) : '--:--:--';
+    const lba = activeEvt?.byte_offset ? Math.floor(activeEvt.byte_offset / 512) : null;
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "12px monospace";
     ctx.shadowColor = "rgba(0,0,0,0.9)";
     ctx.shadowBlur = 4;
-    ctx.fillText(`${channel.name || `CAM 0${index + 1}`} | ${timeStr} UTC`, 14, 24);
+    ctx.fillText(`${channel.name || `CH ${channel.channel_number || index + 1}`} | ${timeStr} UTC`, 14, 24);
+
     ctx.font = "10px monospace";
-    ctx.fillStyle = "#94a3b8";
-    ctx.fillText(`LBA: ${lba.toLocaleString()} • PTS: ${Math.floor(this.currentEpochMs % 10000000)} • ${channel.codec || 'H.264'}`, 14, h - 14);
+    ctx.fillStyle = activeEvt ? "#38bdf8" : "#94a3b8";
+    const statusText = activeEvt
+      ? (activeEvt.is_deleted ? "⚠️ CARVED DELETED STREAM" : "● LIVE SYNCED FEED")
+      : "STANDBY / NO SIGNAL";
+    const lbaText = lba !== null ? `LBA: ${lba.toLocaleString()}` : "LBA: --";
+    ctx.fillText(`${statusText} • ${lbaText} • ${channel.codec || 'H.264'}`, 14, h - 14);
 
     // REC Blinking Icon
     if (this.isPlaying && Math.floor(this.currentEpochMs / 500) % 2 === 0) {
@@ -477,6 +519,14 @@ export class ForensicTimeline {
   }
 
   attachEvents() {
+    // Empty state redirect buttons
+    document.getElementById("btn-timeline-goto-evidence")?.addEventListener("click", () => {
+      document.querySelector('[data-tab="evidence"]')?.click();
+    });
+    document.getElementById("btn-timeline-goto-recovery")?.addEventListener("click", () => {
+      document.querySelector('[data-tab="recovery"]')?.click();
+    });
+
     const playBtn = document.getElementById("btn-play-pause");
     const playIcon = document.getElementById("play-icon");
 
@@ -523,6 +573,29 @@ export class ForensicTimeline {
       this.initCanvasFeeds();
     });
 
+    // Time Span Rescaling
+    document.getElementById("btn-span-1h")?.addEventListener("click", () => {
+      this.totalDurationMs = 3600 * 1000;
+      this.maxEpochMs = this.minEpochMs + this.totalDurationMs;
+      this.render();
+      this.attachEvents();
+      this.initCanvasFeeds();
+    });
+    document.getElementById("btn-span-all")?.addEventListener("click", () => {
+      this.loadData().then(() => {
+        this.render();
+        this.attachEvents();
+        this.initCanvasFeeds();
+      });
+    });
+    document.getElementById("btn-span-24h")?.addEventListener("click", () => {
+      this.totalDurationMs = 86400 * 1000;
+      this.maxEpochMs = this.minEpochMs + this.totalDurationMs;
+      this.render();
+      this.attachEvents();
+      this.initCanvasFeeds();
+    });
+
     // Camera Tile Focus Selection
     document.querySelectorAll(".camera-tile").forEach(tile => {
       tile.addEventListener("click", () => {
@@ -536,11 +609,10 @@ export class ForensicTimeline {
     // Mark Event Button
     document.getElementById("btn-mark-incident")?.addEventListener("click", () => {
       const dateObj = new Date(this.currentEpochMs);
-      const timeStr = dateObj.toISOString().replace('T', ' ').substring(0, 19) + ' UTC';
-      const lba = 4400000 + Math.floor(((this.currentEpochMs - this.minEpochMs) / 1000) * 32);
+      const timeStr = !isNaN(dateObj.getTime()) ? dateObj.toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--:--:--';
       const label = prompt("Enter Investigative Annotation for this Key Event:", `Suspicious Incident at ${timeStr}`);
       if (label) {
-        this.keyEvents.push({ timeStr, lba, label });
+        this.keyEvents.push({ timeStr, lba: 0, label });
         UI.showToast(`Key Event Bookmark recorded at ${timeStr}`, "success");
         this.render();
         this.attachEvents();
@@ -551,13 +623,14 @@ export class ForensicTimeline {
     // Export Calibrated Segment
     document.getElementById("btn-export-clip")?.addEventListener("click", () => {
       const dateObj = new Date(this.currentEpochMs);
-      const timeStr = dateObj.toISOString().replace('T', ' ').substring(0, 19);
-      UI.showToast(`Exporting calibrated 4-channel synchronized clip (${timeStr} UTC) to /exports/evidence_clip.mp4`, "success");
+      const timeStr = !isNaN(dateObj.getTime()) ? dateObj.toISOString().replace('T', ' ').substring(0, 19) : '--:--:--';
+      UI.showToast(`Exporting calibrated synchronized clip (${timeStr} UTC)`, "success");
     });
 
     // Snapshot Capture
     document.getElementById("btn-snap-all")?.addEventListener("click", () => {
-      const targetCh = this.activeChannelId || this.channels[0]?.id || 1;
+      const targetCh = this.activeChannelId || this.channels[0]?.id;
+      if (!targetCh) return;
       const canvas = document.getElementById(`canvas-cam-${targetCh}`);
       if (canvas) {
         const link = document.createElement("a");
@@ -568,23 +641,37 @@ export class ForensicTimeline {
       }
     });
 
-    // Timeline Scrubber Click & Seek
+    // Timeline Scrubber Click & Drag Seek
     const viewport = document.getElementById("timeline-viewport");
     if (viewport) {
-      viewport.addEventListener("click", (e) => {
-        if (e.target.closest(".recording-block")) {
-          // Block click handles jump
-        }
+      const handleSeek = (clientX) => {
         const rect = viewport.getBoundingClientRect();
-        const clickX = e.clientX - rect.left;
+        const clickX = clientX - rect.left;
         const totalWidth = rect.width - 180;
-        if (clickX >= 180) {
-          const pct = (clickX - 180) / totalWidth;
-          this.setScrubberPercentage(pct * 100);
-          this.currentEpochMs = this.minEpochMs + (this.totalDurationMs * Math.max(0, Math.min(1, pct)));
+        if (totalWidth > 0 && clickX >= 180) {
+          const rawPct = (clickX - 180) / totalWidth;
+          const clamped = Math.max(0, Math.min(1, rawPct));
+          this.setScrubberPercentage(clamped * 100);
+          this.currentEpochMs = this.minEpochMs + (this.totalDurationMs * clamped);
           this.updateHUD();
           this.redrawAllCanvases();
         }
+      };
+
+      viewport.addEventListener("mousedown", (e) => {
+        if (e.target.closest(".recording-block")) return;
+        this.isDraggingScrubber = true;
+        handleSeek(e.clientX);
+      });
+
+      window.addEventListener("mousemove", (e) => {
+        if (this.isDraggingScrubber) {
+          handleSeek(e.clientX);
+        }
+      });
+
+      window.addEventListener("mouseup", () => {
+        this.isDraggingScrubber = false;
       });
     }
 
@@ -599,7 +686,6 @@ export class ForensicTimeline {
           document.querySelectorAll(".camera-tile").forEach(t => t.classList.remove("active-feed"));
           document.getElementById(`cam-tile-${chId}`)?.classList.add("active-feed");
         }
-        UI.showToast(`Jumped to recording block`, "info");
       });
     });
   }
@@ -607,8 +693,9 @@ export class ForensicTimeline {
   setScrubberPercentage(pct) {
     const scrubber = document.getElementById("timeline-scrubber");
     if (scrubber) {
-      const clampedPct = Math.min(99.5, Math.max(0, pct));
-      scrubber.style.left = `calc(180px + ${clampedPct}% * (100% - 180px) / 100)`;
+      const clampedPct = Math.min(99.9, Math.max(0, pct));
+      const factor = (clampedPct / 100).toFixed(4);
+      scrubber.style.left = `calc(180px + (100% - 180px) * ${factor})`;
     }
   }
 
@@ -644,13 +731,22 @@ export class ForensicTimeline {
   }
 
   updateHUD() {
+    if (!this.channels || this.channels.length === 0) return;
+
     const dateObj = new Date(this.currentEpochMs);
-    const timeStr = dateObj.toISOString().replace('T', ' ').substring(0, 19) + ' UTC';
-    const lba = 4400000 + Math.floor(((this.currentEpochMs - this.minEpochMs) / 1000) * 32);
+    const timeStr = !isNaN(dateObj.getTime()) ? dateObj.toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--:--:-- UTC';
+
+    const activeEvt = (this.timelineEvents || []).find(e => {
+      const s = new Date(e.start_time).getTime();
+      const end = new Date(e.end_time).getTime();
+      return this.currentEpochMs >= s && this.currentEpochMs <= end;
+    });
+    const lba = activeEvt?.byte_offset ? Math.floor(activeEvt.byte_offset / 512) : null;
+    const lbaStr = lba !== null ? lba.toLocaleString() : '--';
 
     const readout = document.getElementById("timeline-time-readout");
     if (readout) {
-      readout.innerHTML = `UTC ${timeStr} <span style="color:var(--text-muted); font-size:11px;">[LBA: ${lba.toLocaleString()}]</span>`;
+      readout.innerHTML = `UTC ${timeStr} <span style="color:var(--text-muted); font-size:11px;">[LBA: ${lbaStr}]</span>`;
     }
 
     this.channels.forEach(ch => {
@@ -658,7 +754,9 @@ export class ForensicTimeline {
       if (el) el.innerText = `${timeStr}`;
     });
 
-    const pct = ((this.currentEpochMs - this.minEpochMs) / this.totalDurationMs) * 100;
-    this.setScrubberPercentage(pct);
+    if (this.totalDurationMs > 0) {
+      const pct = ((this.currentEpochMs - this.minEpochMs) / this.totalDurationMs) * 100;
+      this.setScrubberPercentage(pct);
+    }
   }
 }

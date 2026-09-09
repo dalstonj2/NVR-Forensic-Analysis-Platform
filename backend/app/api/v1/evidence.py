@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status, Query, Response
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, status, Query, Response, UploadFile, File, Form, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -86,6 +86,73 @@ def ingest_evidence(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="An internal error occurred during evidence ingestion.",
         )
+
+
+@router.post("/upload", response_model=EvidenceResponse, status_code=status.HTTP_201_CREATED)
+async def upload_evidence(
+    file: UploadFile = File(...),
+    case_id: int = Form(1),
+    evidence_number: Optional[str] = Form(None),
+    notes: Optional[str] = Form(None),
+    calculate_hashes: bool = Form(True),
+    auto_detect_format: bool = Form(True),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_INGEST)),
+):
+    """
+    Receives direct multipart binary file upload from examiner browser,
+    stores securely in evidence upload repository, computes hashes,
+    probes filesystem & vendor signatures, and registers the evidence item.
+    """
+    upload_dir = settings.DATA_DIR / "uploads"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+
+    clean_name = Path(file.filename or "evidence.raw").name
+    target_path = upload_dir / clean_name
+
+    try:
+        with open(target_path, "wb") as f_out:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                f_out.write(chunk)
+    except Exception as e:
+        audit_logger.exception(f"Failed writing uploaded evidence file {clean_name}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed saving uploaded evidence file: {e}",
+        )
+
+    ev_num = evidence_number or f"EVD-{Path(clean_name).stem.upper()[:16]}"
+    request = EvidenceIngestRequest(
+        case_id=case_id,
+        evidence_number=ev_num,
+        file_path=str(target_path.resolve()),
+        notes=notes or f"Uploaded via Browser Console ({clean_name})",
+        calculate_hashes=calculate_hashes,
+        auto_detect_format=auto_detect_format,
+    )
+    try:
+        return EvidenceService.ingest_evidence(db, request)
+    except Exception as e:
+        audit_logger.exception(f"Error ingesting uploaded evidence {ev_num}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error ingesting uploaded file: {e}",
+        )
+
+
+
+@router.get("/", response_model=List[EvidenceResponse])
+def list_all_evidence(
+    skip: int = 0,
+    limit: int = 100,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
+):
+    """Lists all evidence items across cases for workspace inspection."""
+    return db.query(EvidenceItem).offset(skip).limit(limit).all()
 
 
 @router.get("/case/{case_id}", response_model=List[EvidenceResponse])
@@ -368,12 +435,13 @@ def get_single_recording(
 def stream_recording_chunk(
     evidence_id: int,
     recording_id: int,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
 ):
     """
     Streams the raw video bitstream bytes of a recording chunk directly from the physical disk image.
-    Supports media playback and range requests.
+    Supports media playback and HTTP Range requests for seamless browser seeking.
     """
     evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
     if not evidence:
@@ -392,12 +460,31 @@ def stream_recording_chunk(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence disk image file not found.")
 
     offset = rec.byte_offset
-    size = rec.size_bytes
+    total_size = rec.size_bytes
 
-    def file_chunk_generator(p: Path, start_offset: int, total_size: int, buf_size: int = 65536):
+    range_header = request.headers.get("range")
+    start = 0
+    end = total_size - 1
+
+    if range_header and range_header.startswith("bytes="):
+        try:
+            range_val = range_header.replace("bytes=", "").split("-")
+            if range_val[0]:
+                start = int(range_val[0])
+            if len(range_val) > 1 and range_val[1]:
+                end = int(range_val[1])
+            end = min(end, total_size - 1)
+            start = max(0, min(start, end))
+        except Exception:
+            start = 0
+            end = total_size - 1
+
+    chunk_length = (end - start) + 1
+
+    def file_chunk_generator(p: Path, start_offset: int, length: int, buf_size: int = 65536):
         with open(p, "rb") as f:
             f.seek(start_offset)
-            remaining = total_size
+            remaining = length
             while remaining > 0:
                 to_read = min(buf_size, remaining)
                 data = f.read(to_read)
@@ -409,16 +496,19 @@ def stream_recording_chunk(
     media_type = "video/mp4" if (rec.codec or "").upper() in ["H.264", "H264", "AVC", "MP4"] else "application/octet-stream"
 
     headers = {
-        "Content-Length": str(size),
+        "Content-Length": str(chunk_length),
+        "Content-Range": f"bytes {start}-{end}/{total_size}",
         "Accept-Ranges": "bytes",
         "Content-Disposition": f'inline; filename="rec_{rec.id}_{rec.codec or "h264"}.raw"',
-        "X-Forensic-Byte-Offset": str(offset),
-        "X-Forensic-Size-Bytes": str(size),
+        "X-Forensic-Byte-Offset": str(offset + start),
+        "X-Forensic-Size-Bytes": str(chunk_length),
         "X-Forensic-Evidence-ID": str(evidence_id),
     }
 
+    status_code = status.HTTP_206_PARTIAL_CONTENT if range_header else status.HTTP_200_OK
     return StreamingResponse(
-        file_chunk_generator(file_path, offset, size),
+        file_chunk_generator(file_path, offset + start, chunk_length),
+        status_code=status_code,
         media_type=media_type,
         headers=headers,
     )
@@ -504,12 +594,104 @@ def get_recording_preview(
 
     file_path = Path(evidence.processing_copy_path or evidence.file_path)
     hex_sample = ""
+    ascii_sample = ""
+    gop_structure = []
+
     if file_path.exists():
         try:
             with open(file_path, "rb") as f:
                 f.seek(rec.byte_offset)
-                sample_bytes = f.read(min(128, rec.size_bytes))
+                chunk_head = f.read(min(8192, rec.size_bytes))
+                sample_bytes = chunk_head[:256]
                 hex_sample = sample_bytes.hex(" ")
+                ascii_sample = "".join(chr(b) if 32 <= b <= 126 else "." for b in sample_bytes)
+
+                pos = 0
+                frame_idx = 1
+                base_ts_ms = int(rec.start_time.timestamp() * 1000) if rec.start_time else 0
+                fps = channel.fps if (channel and channel.fps) else 25
+                ms_per_frame = int(1000 / fps)
+
+                while pos < len(chunk_head) - 6:
+                    if chunk_head[pos:pos + 4] == b"\x00\x00\x00\x01" or chunk_head[pos:pos + 3] == b"\x00\x00\x01":
+                        prefix_len = 4 if chunk_head[pos:pos + 4] == b"\x00\x00\x00\x01" else 3
+                        nal_byte = chunk_head[pos + prefix_len]
+                        nal_type = nal_byte & 0x1F
+                        nal_names = {
+                            7: ("SPS", "Sequence Parameter Set (Resolution / Profile)", "KEYFRAME_PARAM"),
+                            8: ("PPS", "Picture Parameter Set (Entropy Coding / Matrix)", "KEYFRAME_PARAM"),
+                            5: ("IDR", "Instantaneous Decoder Refresh (Keyframe I-Slice)", "I_FRAME"),
+                            1: ("VCL", "Non-IDR Video Frame (P/B-Slice)", "P_FRAME"),
+                            6: ("SEI", "Supplemental Enhancement Info (Metadata / Timecode)", "METADATA"),
+                        }
+                        if nal_type in nal_names:
+                            code, desc, category = nal_names[nal_type]
+                            curr_ts = base_ts_ms + (frame_idx - 1) * ms_per_frame
+                            gop_structure.append({
+                                "frame_index": frame_idx,
+                                "offset": rec.byte_offset + pos,
+                                "lba_sector": (rec.byte_offset + pos) // 512,
+                                "nal_type": nal_type,
+                                "type_code": code,
+                                "description": desc,
+                                "category": category,
+                                "pts_ms": curr_ts,
+                                "timestamp": datetime.fromtimestamp(curr_ts / 1000, tz=timezone.utc).isoformat() if curr_ts else None,
+                            })
+                            frame_idx += 1
+                        pos += prefix_len + 1
+                    elif chunk_head[pos:pos + 4] == b"DHAV":
+                        tag = chunk_head[pos + 4]
+                        dhav_type = "IDR Keyframe" if tag == 0xFD else ("Subframe (P-Slice)" if tag == 0xFC else "Carved Deleted (0xFE)")
+                        curr_ts = base_ts_ms + (frame_idx - 1) * ms_per_frame
+                        gop_structure.append({
+                            "frame_index": frame_idx,
+                            "offset": rec.byte_offset + pos,
+                            "lba_sector": (rec.byte_offset + pos) // 512,
+                            "type_code": "DHAV",
+                            "description": f"Dahua/CP Plus DHAV Header ({dhav_type})",
+                            "category": "I_FRAME" if tag in (0xFD, 0xFE) else "P_FRAME",
+                            "pts_ms": curr_ts,
+                            "timestamp": datetime.fromtimestamp(curr_ts / 1000, tz=timezone.utc).isoformat() if curr_ts else None,
+                        })
+                        frame_idx += 1
+                        pos += 5
+                    elif chunk_head[pos:pos + 4] == b"HKVS":
+                        del_flag = chunk_head[pos + 5]
+                        hkvs_type = "Active Intact Frame" if del_flag == 0x00 else "Carved Deleted Frame (0xFF)"
+                        curr_ts = base_ts_ms + (frame_idx - 1) * ms_per_frame
+                        gop_structure.append({
+                            "frame_index": frame_idx,
+                            "offset": rec.byte_offset + pos,
+                            "lba_sector": (rec.byte_offset + pos) // 512,
+                            "type_code": "HKVS",
+                            "description": f"Hikvision Packet ({hkvs_type})",
+                            "category": "I_FRAME" if del_flag != 0x00 else "P_FRAME",
+                            "pts_ms": curr_ts,
+                            "timestamp": datetime.fromtimestamp(curr_ts / 1000, tz=timezone.utc).isoformat() if curr_ts else None,
+                        })
+                        frame_idx += 1
+                        pos += 6
+                    elif chunk_head[pos:pos + 4] == b"UNVS":
+                        unvs_tag = chunk_head[pos + 4]
+                        unvs_type = "Keyframe" if unvs_tag == 0x01 else "Subframe"
+                        curr_ts = base_ts_ms + (frame_idx - 1) * ms_per_frame
+                        gop_structure.append({
+                            "frame_index": frame_idx,
+                            "offset": rec.byte_offset + pos,
+                            "lba_sector": (rec.byte_offset + pos) // 512,
+                            "type_code": "UNVS",
+                            "description": f"Uniview Frame Header ({unvs_type})",
+                            "category": "I_FRAME" if unvs_tag == 0x01 else "P_FRAME",
+                            "pts_ms": curr_ts,
+                            "timestamp": datetime.fromtimestamp(curr_ts / 1000, tz=timezone.utc).isoformat() if curr_ts else None,
+                        })
+                        frame_idx += 1
+                        pos += 5
+                    else:
+                        pos += 1
+                    if len(gop_structure) >= 64:
+                        break
         except Exception:
             pass
 
@@ -533,6 +715,10 @@ def get_recording_preview(
         "sha256_hash": rec.sha256_hash,
         "source_parser_name": rec.source_parser_name,
         "hex_sample": hex_sample,
+        "ascii_sample": ascii_sample,
+        "gop_structure": gop_structure,
+        "stream_url": f"/api/v1/evidence/{evidence_id}/recordings/{recording_id}/stream",
+        "download_url": f"/api/v1/evidence/{evidence_id}/recordings/{recording_id}/download",
     }
 
 

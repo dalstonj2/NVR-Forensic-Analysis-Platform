@@ -981,8 +981,53 @@
       width: 90%;
       box-shadow: var(--shadow-workstation);
     }
+
+    /* Forensic Bitstream Inspection Side Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 9998;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.25s ease, visibility 0.25s ease;
+    }
+
+    .drawer-backdrop.open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    .evidence-detail-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(640px, 94vw);
+      background: var(--bg-card);
+      border-left: 1px solid var(--border-card);
+      box-shadow: -10px 0 40px rgba(0, 0, 0, 0.85);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      transform: translateX(100%);
+      visibility: hidden;
+      pointer-events: none;
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.25s ease;
+    }
+
+    .evidence-detail-drawer.open {
+      transform: translateX(0);
+      visibility: visible;
+      pointer-events: auto;
+    }
   </style>
   <link rel="stylesheet" href="css/evidence.css" />
+  <link rel="stylesheet" href="css/timeline.css" />
 </head>
 
 <body>
@@ -1081,8 +1126,8 @@
             READ-ONLY WRITE-BLOCK
           </div>
 
-          <div class="meta-pill" style="font-family:var(--font-mono); font-size:11.5px;">
-            2026-08-26 13:45:10 UTC
+          <div class="meta-pill" id="topbar-live-clock" style="font-family:var(--font-mono); font-size:11.5px;">
+            --:--:-- UTC
           </div>
 
           <div class="user-avatar-pill">
@@ -1797,12 +1842,17 @@
             </button>
           </div>
 
-          <!-- Channel Filter Pills -->
-          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
-            <button class="pill-action-tag" style="background:var(--accent-purple); color:#fff;">All Channels
-              (0)</button>
-            <button class="pill-action-tag" style="color:#c084fc; border-color:rgba(168,85,247,0.35);">⚡ Deleted /
-              Carved Only</button>
+          <!-- Dynamic Channel & Status Filter Pills -->
+          <div id="recordings-filter-container" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+            <button class="pill-action-tag active" id="filter-rec-all-ch" onclick="window.EvidenceManager.filterRecordings('channel', 'all'); window.EvidenceManager.filterRecordings('status', 'all');" style="background:var(--accent-purple); color:#fff;">
+              All Channels (0)
+            </button>
+            <button class="pill-action-tag" id="filter-rec-deleted" onclick="window.EvidenceManager.filterRecordings('status', 'deleted')" style="color:#c084fc; border-color:rgba(168,85,247,0.35);">
+              ⚡ Deleted / Carved Only (0)
+            </button>
+            <button class="pill-action-tag" id="filter-rec-intact" onclick="window.EvidenceManager.filterRecordings('status', 'intact')" style="color:#34d399; border-color:rgba(16,185,129,0.35);">
+              ● Active Intact Only (0)
+            </button>
           </div>
 
           <div
@@ -1876,10 +1926,10 @@
         </div>
       </section>
 
-      <!-- ====================================================================
-           8. VIEW: RECOVERY (PARALLEL CARVER & FRAGMENT REASSEMBLY)
-           ==================================================================== -->
+      <!-- ==========================================            8. VIEW: RECOVERY (PARALLEL CARVER & FRAGMENT REASSEMBLY)
+            ==================================================================== -->
       <section class="view-panel" id="view-recovery">
+        <!-- Carver Control Panel -->
         <div class="bento-box" style="margin-bottom:16px;">
           <div class="box-header">
             <div>
@@ -1888,15 +1938,60 @@
                 PTS frame reassembly</span>
             </div>
             <div style="display:flex; gap:8px;">
-              <button class="primary-action-pill-btn" style="padding:6px 14px; font-size:11.5px;"
+              <button class="primary-action-pill-btn" id="btn-start-parallel-carve" style="padding:6px 14px; font-size:11.5px;"
                 onclick="triggerParallelCarve()">
                 ⚡ Start Multi-Core Carve (>350 MB/s)
               </button>
-              <button class="pill-action-tag"
-                style="background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.3);"
+              <button class="pill-action-tag" id="btn-start-quick-triage"
+                style="background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.3); font-size:11.5px;"
                 onclick="triggerQuickTriage()">
                 ⚡ On-Scene Quick 24h Triage
               </button>
+            </div>
+          </div>
+
+          <!-- Configuration & Target Bar -->
+          <div style="display:grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap:12px; margin-bottom:14px; background:rgba(0,0,0,0.2); padding:12px; border-radius:var(--radius-md); border:1px solid var(--border-card);">
+            <div>
+              <label style="font-size:10.5px; color:var(--text-muted); display:block; margin-bottom:4px; font-weight:600;">TARGET EVIDENCE IMAGE</label>
+              <select id="select-recovery-evidence" class="custom-input-field" style="width:100%; padding:6px 10px; background:var(--bg-app); border:1px solid var(--border-card); font-size:12px;">
+                <option value="">-- Select Loaded Evidence Image --</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:10.5px; color:var(--text-muted); display:block; margin-bottom:4px; font-weight:600;">CPU CORES (WORKERS)</label>
+              <select id="select-carver-workers" class="custom-input-field" style="width:100%; padding:6px 10px; background:var(--bg-app); border:1px solid var(--border-card); font-size:12px;">
+                <option value="8" selected>8 Cores (High Throughput Turbo)</option>
+                <option value="4">4 Cores (Quad-Core Balanced)</option>
+                <option value="2">2 Cores (Low Resource / Background)</option>
+                <option value="1">1 Core (Single-Thread Sequential)</option>
+                <option value="12">12 Cores (Multi-Core Workstation)</option>
+                <option value="16">16 Cores (Max Turbo 16-Thread)</option>
+                <option value="32">32 Cores (Enterprise Multi-Socket)</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:10.5px; color:var(--text-muted); display:block; margin-bottom:4px; font-weight:600;">CHUNK / FILE SCAN SIZE</label>
+              <select id="select-carver-chunk" class="custom-input-field" style="width:100%; padding:6px 10px; background:var(--bg-app); border:1px solid var(--border-card); font-size:12px;">
+                <option value="32" selected>32 MB (Standard Balanced - 64KB Overlap)</option>
+                <option value="4">4 MB (Fine Grained - Small Samples)</option>
+                <option value="8">8 MB (Low Memory / Quick Probe)</option>
+                <option value="16">16 MB (Fast Light Scan)</option>
+                <option value="64">64 MB (High-Speed NVMe / 5GB+ Disk)</option>
+                <option value="128">128 MB (High Capacity SSD / 50GB+)</option>
+                <option value="256">256 MB (Bulk Storage / 500GB+ Disk)</option>
+                <option value="512">512 MB (Multi-TB Large Disk Arrays)</option>
+                <option value="1024">1024 MB (1 GB Turbo Block Mode)</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:10.5px; color:var(--text-muted); display:block; margin-bottom:4px; font-weight:600;">TRIAGE WINDOW</label>
+              <select id="select-triage-window" class="custom-input-field" style="width:100%; padding:6px 10px; background:var(--bg-app); border:1px solid var(--border-card); font-size:12px;">
+                <option value="24" selected>Last 24 Hours</option>
+                <option value="48">Last 48 Hours</option>
+                <option value="72">Last 72 Hours</option>
+                <option value="168">Last 7 Days</option>
+              </select>
             </div>
           </div>
 
@@ -1905,22 +2000,22 @@
             <div
               style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
               <span style="font-size:11px; color:var(--text-muted); display:block;">Active CPU Workers</span>
-              <strong style="font-size:15px; color:#60a5fa;">8 Cores (ProcessPool)</strong>
+              <strong id="carver-workers-readout" style="font-size:15px; color:#60a5fa;">8 Cores (ProcessPool)</strong>
             </div>
             <div
               style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
-              <span style="font-size:11px; color:var(--text-muted); display:block;">Chunk Size & Overlap</span>
-              <strong style="font-size:15px; color:#c084fc;">32 MB / 64 KB Overlap</strong>
+              <span style="font-size:11px; color:var(--text-muted); display:block;">Scan Throughput</span>
+              <strong id="carver-throughput-readout" style="font-size:15px; color:#c084fc;">Standby (>350 MB/s Peak)</strong>
+            </div>
+            <div
+              style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
+              <span style="font-size:11px; color:var(--text-muted); display:block;">Scan Elapsed Time</span>
+              <strong id="carver-elapsed-readout" style="font-size:15px; color:var(--accent-emerald);">0.000 s</strong>
             </div>
             <div
               style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
               <span style="font-size:11px; color:var(--text-muted); display:block;">Carver Architecture</span>
-              <strong style="font-size:15px; color:var(--accent-emerald);">Lock-Free Streaming</strong>
-            </div>
-            <div
-              style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px;">
-              <span style="font-size:11px; color:var(--text-muted); display:block;">SPS/PPS Header Repair</span>
-              <strong style="font-size:15px; color:var(--accent-emerald);">Active (Auto-Synthesized)</strong>
+              <strong style="font-size:15px; color:var(--accent-emerald);">Lock-Free Multi-Core</strong>
             </div>
           </div>
         </div>
@@ -1932,7 +2027,7 @@
               <span class="box-subtitle">Deep byte recovery with PTS continuity correlation across non-contiguous
                 sectors</span>
             </div>
-            <span class="badge-pill badge-purple">0 RECOVERED FRAGMENTS</span>
+            <span id="carver-fragments-badge" class="badge-pill badge-purple">0 RECOVERED FRAGMENTS</span>
           </div>
 
           <div
@@ -1955,7 +2050,7 @@
                   <td colspan="8" style="text-align:center; padding:36px; color:var(--text-muted);">
                     <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Carved
                       Video Candidates</div>
-                    <div style="font-size:11px;">Specify a raw disk image target handle and click <strong>⚡ Start
+                    <div style="font-size:11px;">Select a target evidence handle and click <strong>⚡ Start
                         Multi-Core Carve</strong> to scan unallocated sectors.</div>
                   </td>
                 </tr>
@@ -2474,6 +2569,33 @@
 
   <!-- JAVASCRIPT CONTROLLER -->
   <script>
+    async function populateRecoveryDropdown() {
+      const sel = document.getElementById('select-recovery-evidence');
+      if (!sel) return;
+      try {
+        const token = localStorage.getItem('forensics_token');
+        const res = await fetch('/api/v1/evidence/', {
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        });
+        if (res.ok) {
+          const items = await res.json();
+          if (items && items.length > 0) {
+            const curVal = sel.value;
+            sel.innerHTML = items.map((ev, idx) => `
+              <option value="${ev.id}" data-path="${ev.file_path}" ${curVal == ev.id || (!curVal && idx === 0) ? 'selected' : ''}>
+                #${ev.id} - ${ev.evidence_number} (${ev.file_path.split('/').pop()}) [${ev.filesystem_type || ev.detected_vendor || 'Raw Image'}]
+              </option>
+            `).join('');
+          } else {
+            sel.innerHTML = `<option value="">-- No Evidence Ingested (Ingest File First) --</option>`;
+          }
+        }
+      } catch (e) {
+        console.warn("Direct recovery populate fallback notice:", e);
+      }
+    }
+    window.populateRecoveryDropdown = populateRecoveryDropdown;
+
     // Ensure active valid session on page load
     (function initAuthSession() {
       fetch('/api/v1/auth/login', {
@@ -2485,12 +2607,16 @@
         .then(data => {
           if (data.access_token) {
             localStorage.setItem('forensics_token', data.access_token);
+            populateRecoveryDropdown();
           }
         })
         .catch(err => console.warn('Auth session init notice:', err));
     })();
 
     window.switchTab = function (viewId) {
+      if (window.EvidenceManager && typeof window.EvidenceManager.closeRecordingDrawer === 'function') {
+        window.EvidenceManager.closeRecordingDrawer();
+      }
       document.querySelectorAll('.nav-pill-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.view === viewId);
       });
@@ -2501,6 +2627,9 @@
       if (target) {
         target.classList.add('active-panel');
       }
+      if (viewId === 'recovery') {
+        populateRecoveryDropdown();
+      }
       if (window.EvidenceManager) {
         if (viewId === 'dashboard') window.EvidenceManager.loadDashboard();
         if (viewId === 'cases') window.EvidenceManager.loadCases();
@@ -2508,6 +2637,7 @@
         if (viewId === 'parser-engine') window.EvidenceManager.loadParserEngineView();
         if (viewId === 'recordings') window.EvidenceManager.loadRecordingsView();
         if (viewId === 'timeline') window.EvidenceManager.loadTimelineView();
+        if (viewId === 'recovery') window.EvidenceManager.loadRecoveryView();
         if (viewId === 'audit') window.EvidenceManager.loadAuditLogs();
         if (viewId === 'reports') window.EvidenceManager.syncReportsView();
       }
@@ -2790,7 +2920,7 @@
   </script>
 
   <!-- MEMBER 1: EVIDENCE MANAGEMENT MODULE SCRIPT -->
-  <script type="module" src="js/evidence.js?v=20260905_reports_v2"></script>
+  <script type="module" src="js/evidence.js?v=20260909_carve_v4"></script>
 
 </body>
 

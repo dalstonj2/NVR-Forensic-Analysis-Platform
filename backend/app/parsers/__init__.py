@@ -6,6 +6,12 @@ from app.parsers.dahua_dhfs import DahuaDHFSParser
 from app.parsers.hikvision_hikfs import HikvisionHIKFSParser
 from app.parsers.generic_carver import GenericNALCarver
 
+# Vendor Parser Plugins
+from app.plugins.cpplus.parser import CPPlusDHFSPlugin
+from app.plugins.uniview.parser import UniviewParser
+from app.plugins.dahua.parser import DahuaDHFSPlugin
+from app.plugins.hikvision.parser import HikvisionHIKFSPlugin
+
 __all__ = [
     "BaseDVRParser",
     "ChannelInfo",
@@ -16,4 +22,8 @@ __all__ = [
     "DahuaDHFSParser",
     "HikvisionHIKFSParser",
     "GenericNALCarver",
+    "CPPlusDHFSPlugin",
+    "UniviewParser",
+    "DahuaDHFSPlugin",
+    "HikvisionHIKFSPlugin",
 ]

@@ -51,9 +51,11 @@ class Settings(BaseSettings):
     ALLOWED_EVIDENCE_DIRS: List[Path] = [
         BASE_DIR,
         BASE_DIR / "sample_evidence",
-        Path.home() / "Downloads",
-        Path.home() / "Downloads" / "sample_evidence",
         DATA_DIR,
+        Path.home() / "Downloads",
+        Path.home() / "Downloads" / "SIH-TESTDATA",
+        Path.home() / "Downloads" / "sample_evidence",
+        Path.home() / "Desktop",
     ]
     
     @field_validator("ALLOWED_EVIDENCE_DIRS", mode="before")

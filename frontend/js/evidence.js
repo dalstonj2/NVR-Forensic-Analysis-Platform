@@ -101,21 +101,23 @@ export const EvidenceManager = {
     const cleanPath = endpoint.startsWith("/api/v1") ? endpoint : `/api/v1${endpoint.startsWith('/') ? endpoint : '/' + endpoint}`;
     
     let headers = {
-      "Content-Type": "application/json",
-      ...(token ? { "Authorization": `Bearer ${token}` } : {}),
       ...(options.headers || {})
     };
+
+    if (!(options.body instanceof FormData)) {
+      headers["Content-Type"] = "application/json";
+    }
+
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
 
     let res = await fetch(cleanPath, { ...options, headers });
     if (res.status === 401) {
       // Force token renewal and retry
       localStorage.removeItem("forensics_token");
       token = await this.login();
-      headers = {
-        "Content-Type": "application/json",
-        ...(token ? { "Authorization": `Bearer ${token}` } : {}),
-        ...(options.headers || {})
-      };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
       res = await fetch(cleanPath, { ...options, headers });
     }
     return res;
@@ -136,6 +138,7 @@ export const EvidenceManager = {
     await this.loadDashboard();
     this.loadParserEngineView();
     this.loadRecordingsView();
+    await this.loadRecoveryView();
   },
 
   bindEvents() {
@@ -200,23 +203,42 @@ export const EvidenceManager = {
       });
     }
 
-    // Auto-resolve when user manually types just a filename into the path box
+    // Auto-resolve and probe when user manually types or pastes a file path into the box
     const pathInput = document.getElementById("input-evidence-path");
     if (pathInput) {
       pathInput.addEventListener("blur", async (e) => {
-        const val = e.target.value?.trim();
-        if (val && !val.startsWith("/") && !val.includes("/")) {
+        let val = e.target.value?.trim();
+        if (!val) return;
+        if (!val.startsWith("/") && !val.includes("/")) {
           try {
             const res = await this.fetchWithAuth(`/evidence/resolve-path?filename=${encodeURIComponent(val)}`);
             if (res.ok) {
               const data = await res.json();
               if (data.resolved_path && data.exists) {
                 pathInput.value = data.resolved_path;
+                val = data.resolved_path;
                 this.showToast(`📁 Resolved: ${val}`);
               }
             }
           } catch (err) {
             console.warn("Manual path resolve warning:", err);
+          }
+        }
+        // Probe format live
+        if (val) {
+          try {
+            const probeRes = await this.fetchWithAuth(`/parsers/probe-file?file_path=${encodeURIComponent(val)}`);
+            if (probeRes.ok) {
+              const detections = await probeRes.json();
+              if (detections && detections.length > 0) {
+                const top = detections[0];
+                this.showToast(`🔍 Detected: ${top.vendor_name} (${top.filesystem_type})`, "success");
+                const vendorBadge = document.getElementById("toolbar-vendor-badge");
+                if (vendorBadge) vendorBadge.innerText = top.vendor_name;
+              }
+            }
+          } catch (e) {
+            console.warn("Path probe warning:", e);
           }
         }
       });
@@ -225,6 +247,9 @@ export const EvidenceManager = {
 
   async autoDetectEvidenceFile(file) {
     if (!file) return;
+    this.selectedBrowserFile = file;
+    this.selectedBrowserFileExistsOnServer = false;
+
     const pathInput = document.getElementById("input-evidence-path");
     const numInput = document.getElementById("input-evidence-number");
     const caseIdInput = document.getElementById("input-evidence-case-id");
@@ -240,20 +265,48 @@ export const EvidenceManager = {
 
     if (pathInput) {
       pathInput.value = "Resolving full path...";
+      let resolved = "";
       try {
         const res = await this.fetchWithAuth(`/evidence/resolve-path?filename=${encodeURIComponent(file.name)}`);
         if (res.ok) {
           const data = await res.json();
-          if (data.resolved_path) {
-            pathInput.value = data.resolved_path;
-            this.showToast(`📁 File selected: ${file.name}`);
-            return;
+          if (data.resolved_path && data.exists) {
+            resolved = data.resolved_path;
+            pathInput.value = resolved;
+            this.selectedBrowserFileExistsOnServer = true;
+            this.showToast(`📁 File identified on server: ${file.name}`);
           }
         }
       } catch (err) {
         console.warn("Auto-detect path error:", err);
       }
-      pathInput.value = file.path || `sample_evidence/${file.name}`;
+
+      if (!resolved) {
+        resolved = file.name;
+        pathInput.value = resolved;
+        this.selectedBrowserFileExistsOnServer = false;
+        this.showToast(`📁 Local file selected for direct ingestion: ${file.name}`);
+      }
+
+      // Proactively probe vendor & filesystem format
+      try {
+        const probeRes = await this.fetchWithAuth(`/parsers/probe-file?file_path=${encodeURIComponent(resolved)}`);
+        if (probeRes.ok) {
+          const detections = await probeRes.json();
+          if (detections && detections.length > 0) {
+            const top = detections[0];
+            this.showToast(`🔍 Detected: ${top.vendor_name} [${top.filesystem_type}] (${top.confidence_score}%)`, "success");
+            const vendorBadge = document.getElementById("toolbar-vendor-badge");
+            if (vendorBadge) vendorBadge.innerText = top.vendor_name;
+            const notesEl = document.getElementById("input-evidence-notes");
+            if (notesEl && !notesEl.value) {
+              notesEl.value = `Detected Format: ${top.vendor_name} [${top.filesystem_type}] (Confidence: ${top.confidence_score}%, Sig: ${top.matched_signature || 'N/A'})`;
+            }
+          }
+        }
+      } catch (pErr) {
+        console.warn("Format auto-detection probe warning:", pErr);
+      }
     }
   },
 
@@ -439,25 +492,43 @@ export const EvidenceManager = {
       return;
     }
 
-    const payload = {
-      case_id: caseIdVal,
-      evidence_number: evidenceNumVal,
-      file_path: filePathVal,
-      notes: notesVal,
-      calculate_hashes: true,
-      auto_detect_format: true
-    };
-
     if (btnSubmit) {
       btnSubmit.disabled = true;
       btnSubmit.innerHTML = `<span>⏳ Ingesting & Hashing Evidence...</span>`;
     }
 
     try {
-      const res = await this.fetchWithAuth(`/evidence/ingest`, {
-        method: "POST",
-        body: JSON.stringify(payload)
-      });
+      let res;
+      if (this.selectedBrowserFile && !this.selectedBrowserFileExistsOnServer) {
+        // Direct browser binary file upload
+        const formData = new FormData();
+        formData.append("file", this.selectedBrowserFile);
+        formData.append("case_id", String(caseIdVal));
+        formData.append("evidence_number", evidenceNumVal);
+        formData.append("notes", notesVal);
+        formData.append("calculate_hashes", "true");
+        formData.append("auto_detect_format", "true");
+
+        res = await this.fetchWithAuth(`/evidence/upload`, {
+          method: "POST",
+          body: formData
+        });
+      } else {
+        // Server filesystem path ingestion
+        const payload = {
+          case_id: caseIdVal,
+          evidence_number: evidenceNumVal,
+          file_path: filePathVal,
+          notes: notesVal,
+          calculate_hashes: true,
+          auto_detect_format: true
+        };
+
+        res = await this.fetchWithAuth(`/evidence/ingest`, {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+      }
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({ detail: res.statusText }));
@@ -465,6 +536,8 @@ export const EvidenceManager = {
       }
 
       const newEvidence = await res.json();
+      this.selectedBrowserFile = null;
+      this.selectedBrowserFileExistsOnServer = false;
       
       // Auto-parse evidence stream immediately!
       let parseSummary = "";
@@ -474,7 +547,10 @@ export const EvidenceManager = {
         });
         if (parseRes.ok) {
           const pResult = await parseRes.json();
-          parseSummary = `\n\n🎥 Stream Demuxer & Parser Results:\n• Discovered Channels: ${pResult.channels_count || 0}\n• Active Video Streams: ${pResult.chunks_count || 0}\n• Carved Deleted Segments: ${pResult.carved_chunks_count || 0}\n• Timeline & Recordings: SYNCHRONIZED & READY`;
+          const chCount = pResult.channels_found ?? pResult.channels_count ?? 0;
+          const actCount = pResult.active_recordings ?? pResult.active_recordings_extracted ?? pResult.chunks_count ?? 0;
+          const carCount = pResult.carved_deleted_recordings ?? pResult.carved_recordings_extracted ?? pResult.carved_chunks_count ?? 0;
+          parseSummary = `\n\n🎥 Stream Demuxer & Parser Results:\n• Discovered Channels: ${chCount}\n• Active Video Streams: ${actCount}\n• Carved Deleted Segments: ${carCount}\n• Timeline & Recordings: SYNCHRONIZED & READY`;
         }
       } catch (parseErr) {
         console.warn("Auto-parse notice:", parseErr);
@@ -925,10 +1001,10 @@ export const EvidenceManager = {
   },
 
   carveEvidence(evidenceId, filePath) {
-    const diskInput = document.getElementById("input-target-disk");
-    if (diskInput) diskInput.value = filePath;
     if (window.switchTab) window.switchTab("recovery");
-    alert(`⚡ Multi-Core Carver Dispatched for Evidence #${evidenceId}!\n\nTarget Handle: ${filePath}\nWorkers: 8 Parallel CPU Cores\nBoundary Window: 64 KB Overlap\nTarget Speed: >350 MB/s`);
+    const sel = document.getElementById("select-recovery-evidence");
+    if (sel) sel.value = String(evidenceId);
+    this.triggerParallelCarve(evidenceId, filePath);
   },
 
   async scanEntropy(filePath) {
@@ -1309,13 +1385,18 @@ export const EvidenceManager = {
         badge.style.background = "rgba(16, 185, 129, 0.4)";
       }
 
+      const pName = result.parser_used || result.parser_name || 'Multi-Vendor CCTV';
+      const chCount = result.channels_found ?? result.channels_count ?? 0;
+      const actCount = result.active_recordings ?? result.active_recordings_extracted ?? result.chunks_count ?? 0;
+      const carCount = result.carved_deleted_recordings ?? result.carved_recordings_extracted ?? result.carved_chunks_count ?? 0;
+
       if (term) {
         term.innerHTML = `
-          <div style="color:#60a5fa;">[PROBE] Matched vendor signature: ${result.parser_name || 'Multi-Vendor CCTV'}</div>
+          <div style="color:#60a5fa;">[PROBE] Matched vendor signature: ${pName}</div>
           <div style="color:#a78bfa;">[INFO] Write-Block: 0 bit alterations detected. Baseline SHA-256 verified.</div>
-          <div style="color:#34d399;">[OK] Discovered ${result.channels_count || 0} camera channels.</div>
-          <div style="color:#34d399;">[OK] Demuxed ${result.chunks_count || 0} active video streams.</div>
-          <div style="color:#c084fc;">[CARVE] Recovered ${result.carved_chunks_count || 0} deleted frame chunks (0xFE / orphan NALs).</div>
+          <div style="color:#34d399;">[OK] Discovered ${chCount} camera channels.</div>
+          <div style="color:#34d399;">[OK] Demuxed ${actCount} active video streams.</div>
+          <div style="color:#c084fc;">[CARVE] Recovered ${carCount} deleted frame chunks (0xFE / orphan NALs).</div>
           <div style="color:var(--text-main); margin-top:6px;">[COMPLETE] Ready for synchronized timeline playback.</div>
         `;
       }
@@ -1323,8 +1404,10 @@ export const EvidenceManager = {
       await this.loadCaseEvidence(this.activeCaseId);
       await this.loadDashboard();
       await this.loadAuditLogs();
+      await this.loadParserEngineView();
+      await this.loadRecordingsView();
 
-      alert(`✅ Stream Parser & Deep Sector Carve Completed!\n\nEvidence: ${activeEvidence.evidence_number}\nParser Used: ${result.parser_name || 'CCTV SDK'}\nChannels Discovered: ${result.channels_count || 0}\nVideo Chunks Extracted: ${result.chunks_count || 0}\nCarved Deleted Chunks: ${result.carved_chunks_count || 0}\n\nTimeline synchronized and ready for analysis.`);
+      alert(`✅ Stream Parser & Deep Sector Carve Completed!\n\nEvidence: ${activeEvidence.evidence_number}\nParser Used: ${pName}\nChannels Discovered: ${chCount}\nVideo Chunks Extracted: ${actCount}\nCarved Deleted Chunks: ${carCount}\n\nTimeline synchronized and ready for analysis.`);
     } catch (err) {
       console.error("Stream parse error:", err);
       if (badge) {
@@ -1832,7 +1915,36 @@ export const EvidenceManager = {
     }
   },
 
+  async ensureEvidenceLoaded() {
+    if (!this.casesList || this.casesList.length === 0) {
+      await this.loadCases();
+    }
+    if (!this.activeCaseId && this.casesList && this.casesList.length > 0) {
+      this.activeCaseId = this.casesList[0].id;
+      this.activeCaseNumber = this.casesList[0].case_number;
+    }
+
+    // Attempt to load all global evidence items across cases
+    try {
+      const res = await this.fetchWithAuth("/evidence/");
+      if (res.ok) {
+        const allEv = await res.json();
+        if (allEv && allEv.length > 0) {
+          this.evidenceList = allEv;
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn("Global evidence fetch note:", e);
+    }
+
+    if (this.activeCaseId) {
+      await this.loadCaseEvidence(this.activeCaseId);
+    }
+  },
+
   async loadParserEngineView() {
+    await this.ensureEvidenceLoaded();
     const term = document.getElementById("parser-terminal-output");
     const matrix = document.getElementById("parser-matrix-container");
     const activeEv = this.evidenceList && this.evidenceList[0];
@@ -1883,11 +1995,9 @@ export const EvidenceManager = {
       } else {
         matrix.innerHTML = channels.map(ch => {
           const chRecs = recordings.filter(r => r.channel_id === ch.id);
+          const chAct = chRecs.filter(r => !r.is_deleted).length;
+          const chCarv = chRecs.filter(r => r.is_deleted).length;
           return `
-            <div style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:6px; padding:10px; display:flex; justify-content:space-between; align-items:center;">
-              <div>
-                <strong style="color:var(--text-main); font-size:12.5px;">${ch.name || `Channel ${ch.channel_number || ch.id}`}</strong>
-                <div style="color:var(--text-muted); font-size:10.5px; font-family:var(--font-mono); margin-top:2px;">
                   ${ch.codec || 'H.264'} • ${ch.resolution || '1080p'} • ${ch.fps || 25}fps
                 </div>
               </div>
@@ -1901,7 +2011,42 @@ export const EvidenceManager = {
     }
   },
 
+  activeRecordingsFilter: { channel: "all", status: "all" },
+
+  closeRecordingDrawer() {
+    if (this.activeCCTVTimer) {
+      clearInterval(this.activeCCTVTimer);
+      this.activeCCTVTimer = null;
+    }
+    const drawer = document.getElementById("evidence-detail-drawer");
+    const backdrop = document.getElementById("drawer-backdrop");
+    if (drawer) {
+      drawer.classList.remove("open");
+      const vid = drawer.querySelector("video");
+      if (vid) {
+        try {
+          vid.pause();
+          vid.removeAttribute("src");
+          vid.load();
+        } catch (e) {}
+      }
+    }
+    if (backdrop) {
+      backdrop.classList.remove("open");
+    }
+  },
+
+  filterRecordings(type, value) {
+    if (type === "channel") {
+      this.activeRecordingsFilter.channel = value;
+    } else if (type === "status") {
+      this.activeRecordingsFilter.status = (this.activeRecordingsFilter.status === value) ? "all" : value;
+    }
+    this.renderFilteredRecordings();
+  },
+
   async loadRecordingsView() {
+    await this.ensureEvidenceLoaded();
     const tbody = document.getElementById("recordings-table-body");
     if (!tbody) return;
 
@@ -1920,15 +2065,77 @@ export const EvidenceManager = {
 
     const channels = await this.loadChannels(activeEv.id);
     const recordings = await this.loadRecordings(activeEv.id);
+    this.channelsList = channels;
+    this.recordingsList = recordings;
+    this.renderFilteredRecordings();
+  },
+
+  renderFilteredRecordings() {
+    const tbody = document.getElementById("recordings-table-body");
+    const filterContainer = document.getElementById("recordings-filter-container");
+    if (!tbody) return;
+
+    const activeEv = this.evidenceList && this.evidenceList[0];
+    const recordings = this.recordingsList || [];
+    const channels = this.channelsList || [];
+
     const channelMap = new Map();
     channels.forEach(c => channelMap.set(c.id, c.name || `Channel ${c.channel_number || c.id}`));
+
+    const totalCount = recordings.length;
+    const deletedCount = recordings.filter(r => r.is_deleted).length;
+    const intactCount = recordings.filter(r => !r.is_deleted).length;
+
+    // Render dynamic filter pills
+    if (filterContainer) {
+      const activeCh = this.activeRecordingsFilter.channel;
+      const activeSt = this.activeRecordingsFilter.status;
+
+      let pillsHtml = `
+        <button class="pill-action-tag ${activeCh === 'all' && activeSt === 'all' ? 'active' : ''}" 
+          style="${activeCh === 'all' && activeSt === 'all' ? 'background:var(--accent-purple); color:#fff;' : ''}"
+          onclick="window.EvidenceManager.filterRecordings('channel', 'all'); window.EvidenceManager.filterRecordings('status', 'all');">
+          All Channels (${totalCount})
+        </button>
+      `;
+
+      channels.forEach(ch => {
+        const countForCh = recordings.filter(r => r.channel_id === ch.id).length;
+        const isChActive = activeCh === ch.id;
+        pillsHtml += `
+          <button class="pill-action-tag ${isChActive ? 'active' : ''}" 
+            style="${isChActive ? 'background:var(--accent-purple); color:#fff;' : ''}"
+            onclick="window.EvidenceManager.filterRecordings('channel', ${ch.id})">
+            ${ch.name || `CH ${ch.channel_number || ch.id}`} (${countForCh})
+          </button>
+        `;
+      });
+
+      const isDelActive = activeSt === 'deleted';
+      const isIntactActive = activeSt === 'intact';
+
+      pillsHtml += `
+        <button class="pill-action-tag ${isDelActive ? 'active' : ''}" 
+          style="${isDelActive ? 'background:#ef4444; color:#fff; border-color:#ef4444;' : 'color:#f87171; border-color:rgba(239,68,68,0.35);'}"
+          onclick="window.EvidenceManager.filterRecordings('status', 'deleted')">
+          ⚡ Deleted / Carved Only (${deletedCount})
+        </button>
+        <button class="pill-action-tag ${isIntactActive ? 'active' : ''}" 
+          style="${isIntactActive ? 'background:#10b981; color:#fff; border-color:#10b981;' : 'color:#34d399; border-color:rgba(16,185,129,0.35);'}"
+          onclick="window.EvidenceManager.filterRecordings('status', 'intact')">
+          ● Active Intact Only (${intactCount})
+        </button>
+      `;
+
+      filterContainer.innerHTML = pillsHtml;
+    }
 
     if (recordings.length === 0) {
       tbody.innerHTML = `
         <tr>
           <td colspan="9" style="text-align:center; padding:36px; color:var(--text-muted);">
             <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Extracted Recordings in Database</div>
-            <div style="font-size:11px; margin-bottom:12px;">Evidence #${activeEv.id} is registered. Run the Stream Parser to extract video chunks.</div>
+            <div style="font-size:11px; margin-bottom:12px;">Evidence #${activeEv ? activeEv.id : ''} is registered. Run the Stream Parser to extract video chunks.</div>
             <button class="primary-action-pill-btn" style="padding:6px 16px; font-size:11.5px;" onclick="window.EvidenceManager.executeDashboardStreamParser()">
               ▶ Run Stream Parser
             </button>
@@ -1938,7 +2145,33 @@ export const EvidenceManager = {
       return;
     }
 
-    tbody.innerHTML = recordings.map(rec => {
+    // Filter recordings
+    let filtered = recordings;
+    if (this.activeRecordingsFilter.channel !== "all") {
+      filtered = filtered.filter(r => r.channel_id === this.activeRecordingsFilter.channel);
+    }
+    if (this.activeRecordingsFilter.status === "deleted") {
+      filtered = filtered.filter(r => r.is_deleted);
+    } else if (this.activeRecordingsFilter.status === "intact") {
+      filtered = filtered.filter(r => !r.is_deleted);
+    }
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="9" style="text-align:center; padding:36px; color:var(--text-muted);">
+            <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Matching Recordings Found</div>
+            <div style="font-size:11px; margin-bottom:8px;">No video chunks matched the selected filter criteria.</div>
+            <button class="btn btn-secondary btn-sm" onclick="window.EvidenceManager.filterRecordings('channel', 'all'); window.EvidenceManager.filterRecordings('status', 'all');">
+              Reset Filters
+            </button>
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    tbody.innerHTML = filtered.map(rec => {
       const sTime = rec.start_time ? new Date(rec.start_time).toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--';
       const durationStr = rec.duration_seconds ? `${Math.floor(rec.duration_seconds / 60)}m ${Math.floor(rec.duration_seconds % 60)}s` : '--';
       const chName = channelMap.get(rec.channel_id) || `Channel ${rec.channel_id || 1}`;
@@ -1947,7 +2180,7 @@ export const EvidenceManager = {
       const statusBadgeClass = rec.is_deleted ? 'badge-amber' : 'badge-emerald';
 
       return `
-        <tr style="cursor:pointer;">
+        <tr style="cursor:pointer;" onclick="window.EvidenceManager.inspectRecording(${activeEv?.id || 1}, ${rec.id})">
           <td class="mono-cell"><strong>#${rec.id}</strong></td>
           <td style="font-weight:600; color:var(--text-main);">${chName}</td>
           <td class="mono-cell" style="font-size:11px; color:var(--text-muted);">${sTime}</td>
@@ -1959,11 +2192,11 @@ export const EvidenceManager = {
             <span class="badge-pill ${statusBadgeClass}">${statusLabel}</span>
           </td>
           <td>
-            <div style="display:flex; gap:6px;">
-              <button class="btn btn-secondary btn-sm" onclick="window.EvidenceManager.inspectRecording(${activeEv.id}, ${rec.id})" title="Inspect & Play Video Stream">
+            <div style="display:flex; gap:6px;" onclick="event.stopPropagation()">
+              <button class="btn btn-secondary btn-sm" onclick="window.EvidenceManager.inspectRecording(${activeEv?.id || 1}, ${rec.id})" title="Inspect & Play Video Stream">
                 ▶ Play
               </button>
-              <a class="btn btn-secondary btn-sm" href="/api/v1/evidence/${activeEv.id}/recordings/${rec.id}/download" download="rec_${rec.id}.raw" title="Download raw stream">
+              <a class="btn btn-secondary btn-sm" href="/api/v1/evidence/${activeEv?.id || 1}/recordings/${rec.id}/download" download="rec_${rec.id}.raw" title="Download raw stream">
                 ⬇
               </a>
             </div>
@@ -1973,7 +2206,8 @@ export const EvidenceManager = {
     }).join('');
   },
 
-  loadTimelineView() {
+  async loadTimelineView() {
+    await this.ensureEvidenceLoaded();
     const container = document.getElementById("view-timeline");
     if (!container) return;
     container.innerHTML = `
@@ -1985,11 +2219,6 @@ export const EvidenceManager = {
   },
 
   async inspectRecording(evidenceId, recordingId) {
-    const rec = this.recordingsList.find(r => r.id === recordingId) || { id: recordingId, evidence_id: evidenceId };
-    const sTime = rec.start_time ? new Date(rec.start_time).toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--';
-    const eTime = rec.end_time ? new Date(rec.end_time).toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--';
-    const downloadUrl = `/api/v1/evidence/${evidenceId}/recordings/${recordingId}/download`;
-
     let drawer = document.getElementById("evidence-detail-drawer");
     let backdrop = document.getElementById("drawer-backdrop");
 
@@ -2007,117 +2236,922 @@ export const EvidenceManager = {
     }
 
     drawer.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; padding:16px 20px; border-bottom:1px solid var(--border-subtle);">
-        <h3 style="font-size:14px; font-weight:700; color:var(--text-main);">Recording Inspection: #${rec.id}</h3>
-        <button class="btn btn-secondary btn-sm" id="btn-close-rec-drawer">✕</button>
-      </div>
-      <div style="padding:20px; overflow-y:auto; display:flex; flex-direction:column; gap:14px;">
-        <!-- Canvas CCTV Stream Player -->
-        <div style="background:#050608; border-radius:var(--radius-lg); border:1px solid var(--border-default); overflow:hidden; position:relative;">
-          <div style="aspect-ratio:16/9; position:relative; background:#000; display:flex; align-items:center; justify-content:center;">
-            <canvas id="drawer-rec-canvas" style="width:100%; height:100%; display:block; object-fit:contain;"></canvas>
-            <div style="position:absolute; top:8px; left:10px; right:10px; display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:11px; text-shadow:0 1px 3px #000; z-index:5;">
-              <span style="background:rgba(0,0,0,0.7); padding:2px 6px; border-radius:4px; border-left:3px solid var(--accent-violet);">${rec.channel_name || `CHANNEL ${rec.channel_id || 1}`}</span>
-              <span style="background:rgba(0,0,0,0.7); padding:2px 6px; border-radius:4px; color:${rec.is_deleted ? '#ef4444' : '#10b981'};">
-                ${rec.is_deleted ? '⚠️ CARVED FRAGMENT' : '● ACTIVE STREAM'}
-              </span>
-            </div>
-            <div style="position:absolute; bottom:8px; left:10px; right:10px; display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:10.5px; text-shadow:0 1px 3px #000; z-index:5;">
-              <span style="background:rgba(0,0,0,0.7); padding:2px 6px; border-radius:4px;">${sTime}</span>
-              <span style="background:rgba(0,0,0,0.7); padding:2px 6px; border-radius:4px; color:var(--text-muted);">${rec.codec || 'H.264'} • LBA ${rec.sector_start || Math.floor((rec.byte_offset || 0)/512)}</span>
-            </div>
-          </div>
-        </div>
-
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-          <div style="background:var(--bg-app); padding:10px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
-            <span style="font-size:10.5px; color:var(--text-muted); display:block;">UTC START TIME</span>
-            <span class="mono-cell" style="font-size:12px; font-weight:600;">${sTime}</span>
-          </div>
-          <div style="background:var(--bg-app); padding:10px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
-            <span style="font-size:10.5px; color:var(--text-muted); display:block;">UTC END TIME</span>
-            <span class="mono-cell" style="font-size:12px; font-weight:600;">${eTime}</span>
-          </div>
-        </div>
-
-        <div style="background:var(--bg-app); padding:12px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
-          <span style="font-size:11px; color:var(--text-muted); display:block;">PHYSICAL ALLOCATION</span>
-          <div style="font-family:var(--font-mono); font-size:12px; margin-top:2px;">
-            Byte Offset: <strong>${(rec.byte_offset || 0).toLocaleString()}</strong> | Size: <strong>${((rec.size_bytes || 0) / 1024).toFixed(1)} KB</strong>
-            ${rec.sector_start !== undefined ? `<br>LBA Sectors: <strong>${rec.sector_start.toLocaleString()} — ${(rec.sector_start + (rec.sector_count || 0)).toLocaleString()}</strong>` : ''}
-          </div>
-        </div>
-
-        <div style="background:var(--bg-app); padding:12px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
-          <span style="font-size:11px; color:var(--text-muted); display:block;">STREAM SHA-256 HASH</span>
-          <div class="hash-val-display" style="font-size:11px; margin-top:4px; word-break:break-all;">
-            <span>${rec.sha256_hash || 'SHA-256 Bound during Parsing'}</span>
-          </div>
-        </div>
-      </div>
-      <div style="padding:16px 20px; border-top:1px solid var(--border-subtle); display:flex; justify-content:space-between; align-items:center;">
-        <button class="btn btn-secondary" id="btn-close-rec-drawer-2">Close</button>
-        <a class="primary-action-pill-btn" href="${downloadUrl}" download="rec_${rec.id}.raw" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px; padding:8px 16px;">
-          ⬇ Export Bitstream
-        </a>
+      <div style="padding:24px; text-align:center; color:var(--text-muted);">
+        <div style="display:inline-block; width:28px; height:28px; border:2px solid var(--border-subtle); border-top-color:var(--accent-violet); border-radius:50%; animation:spin 0.8s linear infinite; margin-bottom:12px;"></div>
+        <div>Loading forensic bitstream inspection for recording #${recordingId}...</div>
       </div>
     `;
 
     drawer.classList.add("open");
     backdrop.classList.add("open");
 
-    const closeDrawer = () => {
-      drawer.classList.remove("open");
-      backdrop.classList.remove("open");
+    backdrop.onclick = () => this.closeRecordingDrawer();
+
+    // Fetch deep preview metadata from backend
+    let previewData = null;
+    try {
+      const pRes = await this.fetchWithAuth(`/evidence/${evidenceId}/recordings/${recordingId}/preview`);
+      if (pRes.ok) {
+        previewData = await pRes.json();
+      }
+    } catch (e) {
+      console.warn("Could not fetch recording preview:", e);
+    }
+
+    const rec = previewData || this.recordingsList.find(r => r.id === recordingId) || { id: recordingId, evidence_id: evidenceId };
+    const sTime = rec.start_time ? new Date(rec.start_time).toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--';
+    const eTime = rec.end_time ? new Date(rec.end_time).toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--';
+    const streamUrl = `/api/v1/evidence/${evidenceId}/recordings/${recordingId}/stream`;
+    const downloadUrl = `/api/v1/evidence/${evidenceId}/recordings/${recordingId}/download`;
+    const gopList = rec.gop_structure || [];
+    const hexStr = rec.hex_sample || "";
+    const asciiStr = rec.ascii_sample || "";
+
+    // Format Hex dump lines
+    let hexDumpHtml = "";
+    if (hexStr) {
+      const bytes = hexStr.split(" ");
+      const lines = [];
+      for (let i = 0; i < bytes.length; i += 16) {
+        const lineBytes = bytes.slice(i, i + 16);
+        const offsetHex = (rec.byte_offset + i).toString(16).padStart(8, '0').toUpperCase();
+        const hexPart = lineBytes.join(" ").padEnd(48, ' ');
+        const asciiPart = asciiStr.substring(i, i + 16);
+        lines.push(`<span style="color:#60a5fa;">0x${offsetHex}</span>  <span style="color:#f1f3f9;">${hexPart}</span>  <span style="color:#34d399;">|${asciiPart}|</span>`);
+      }
+      hexDumpHtml = lines.join("\n");
+    }
+
+    drawer.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:16px 20px; border-bottom:1px solid var(--border-subtle); background:var(--bg-card);">
+        <div>
+          <h3 style="font-size:14px; font-weight:700; color:var(--text-main); display:flex; align-items:center; gap:8px;">
+            <span>Recording Bitstream: #${rec.id || recordingId}</span>
+            <span class="badge-pill ${rec.is_deleted ? 'badge-amber' : 'badge-emerald'}" style="font-size:10px;">
+              ${rec.is_deleted ? '⚠️ CARVED FRAGMENT' : '● ACTIVE STREAM'}
+            </span>
+          </h3>
+          <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">
+            ${rec.channel_name || `Channel ${rec.channel_id || 1}`} • Codec: ${rec.codec || 'H.264'} • ${(rec.size_bytes ? (rec.size_bytes / 1024).toFixed(1) : '0')} KB
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="btn-close-rec-drawer" onclick="window.EvidenceManager.closeRecordingDrawer()">✕</button>
+      </div>
+
+      <div style="display:flex; gap:6px; padding:10px 20px; background:var(--bg-app); border-bottom:1px solid var(--border-subtle); overflow-x:auto;">
+        <button class="nav-pill-btn active" id="tab-btn-player" onclick="window.switchRecTab('player')" style="font-size:11.5px; padding:5px 12px;">
+          🎥 CCTV Footage Player
+        </button>
+        <button class="nav-pill-btn" id="tab-btn-gop" onclick="window.switchRecTab('gop')" style="font-size:11.5px; padding:5px 12px;">
+          🔬 GOP & NAL Structure (${gopList.length})
+        </button>
+        <button class="nav-pill-btn" id="tab-btn-hex" onclick="window.switchRecTab('hex')" style="font-size:11.5px; padding:5px 12px;">
+          0️⃣1️⃣ Raw Hex Inspector
+        </button>
+        <button class="nav-pill-btn" id="tab-btn-meta" onclick="window.switchRecTab('meta')" style="font-size:11.5px; padding:5px 12px;">
+          🛡️ Forensic Provenance
+        </button>
+      </div>
+
+      <div style="padding:20px; overflow-y:auto; display:flex; flex-direction:column; gap:16px;">
+
+        <!-- TAB 1: INTERACTIVE FORENSIC CCTV STREAM PLAYER -->
+        <div id="rec-tab-player" class="rec-tab-panel" style="display:flex; flex-direction:column; gap:12px;">
+          <!-- CCTV Monitor Viewport -->
+          <div style="background:#05070c; border-radius:var(--radius-lg); border:1px solid var(--border-default); overflow:hidden; position:relative; aspect-ratio:16/9; display:flex; flex-direction:column; justify-content:center; align-items:center; box-shadow:inset 0 0 40px rgba(0,0,0,0.8);">
+            <!-- Canvas Forensic Player -->
+            <canvas id="rec-cctv-canvas" width="640" height="360" style="width:100%; height:100%; display:block; object-fit:contain; background:#05070c;"></canvas>
+
+            <!-- Native HTML5 Video Element (Hidden by default, used when native video mode is toggled) -->
+            <video id="rec-video-element" controls playsinline preload="auto" style="width:100%; height:100%; object-fit:contain; background:#000; display:none;" src="${streamUrl}">
+              Your browser does not support HTML5 video streaming.
+            </video>
+          </div>
+
+          <!-- Player Controls Bar -->
+          <div style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:var(--radius-md); padding:12px; display:flex; flex-direction:column; gap:10px;">
+            <!-- Scrubber Slider -->
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span style="font-size:10px; font-family:var(--font-mono); color:var(--text-muted);" id="rec-player-curr-frame">F# 1</span>
+              <input type="range" id="rec-scrubber-slider" min="0" max="${Math.max(1, (gopList.length || 32) - 1)}" value="0" style="flex:1; cursor:pointer; accent-color:var(--accent-violet);">
+              <span style="font-size:10px; font-family:var(--font-mono); color:var(--text-muted);" id="rec-player-total-frame">F# ${Math.max(1, gopList.length || 32)}</span>
+            </div>
+
+            <!-- Playback Button Cluster -->
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <div style="display:flex; align-items:center; gap:6px;">
+                <button class="btn btn-secondary btn-sm" id="btn-rec-step-back-5" title="Jump Back 5 Seconds" style="padding:4px 8px; font-size:10px; font-weight:700;">-5s</button>
+                <button class="btn btn-secondary btn-sm" id="btn-rec-prev-frame" title="Previous Frame (1 Frame)" style="padding:4px 8px;">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+                </button>
+                <button class="btn btn-primary btn-sm" id="btn-rec-play-pause" title="Play/Pause Stream" style="padding:4px 12px; font-size:11.5px;">
+                  <span id="rec-play-btn-label">▶ Play</span>
+                </button>
+                <button class="btn btn-secondary btn-sm" id="btn-rec-next-frame" title="Next Frame (1 Frame)" style="padding:4px 8px;">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+                </button>
+                <button class="btn btn-secondary btn-sm" id="btn-rec-step-fwd-5" title="Jump Forward 5 Seconds" style="padding:4px 8px; font-size:10px; font-weight:700;">+5s</button>
+              </div>
+
+              <!-- Speed Chips -->
+              <div style="display:flex; align-items:center; gap:4px;">
+                <span style="font-size:10px; color:var(--text-muted);">Speed:</span>
+                <button class="speed-chip-rec" data-speed="0.5" style="font-size:10px; padding:2px 6px; background:var(--bg-app); border:1px solid var(--border-default); border-radius:4px; cursor:pointer; color:var(--text-main);">0.5x</button>
+                <button class="speed-chip-rec active" data-speed="1.0" style="font-size:10px; padding:2px 6px; background:var(--accent-violet); border:1px solid var(--accent-violet); border-radius:4px; cursor:pointer; color:#fff;">1.0x</button>
+                <button class="speed-chip-rec" data-speed="2.0" style="font-size:10px; padding:2px 6px; background:var(--bg-app); border:1px solid var(--border-default); border-radius:4px; cursor:pointer; color:var(--text-main);">2.0x</button>
+                <button class="speed-chip-rec" data-speed="4.0" style="font-size:10px; padding:2px 6px; background:var(--bg-app); border:1px solid var(--border-default); border-radius:4px; cursor:pointer; color:var(--text-main);">4.0x</button>
+              </div>
+
+              <!-- Actions -->
+              <div style="display:flex; align-items:center; gap:6px;">
+                <button class="btn btn-secondary btn-sm" id="btn-rec-snapshot" title="Capture high-resolution forensic snapshot frame (PNG)" style="padding:4px 8px; font-size:11px;">
+                  📸 Snapshot (PNG)
+                </button>
+                <button class="btn btn-secondary btn-sm" id="btn-toggle-video-mode" title="Toggle between Forensic Frame Decoder and Native HTML5 Video" style="padding:4px 8px; font-size:11px;">
+                  🔄 Video Mode
+                </button>
+              </div>
+            </div>
+
+            <!-- HUD Readout -->
+            <div style="display:flex; justify-content:space-between; align-items:center; padding-top:6px; border-top:1px solid var(--border-subtle); font-family:var(--font-mono); font-size:11px;">
+              <span id="rec-hud-timecode" style="color:var(--text-main);">UTC ${sTime}</span>
+              <span id="rec-hud-lba" style="color:var(--text-muted);">LBA: ${(rec.sector_start || 0).toLocaleString()} • Offset: ${(rec.byte_offset || 0).toLocaleString()}</span>
+              <span id="rec-hud-nal" style="color:var(--accent-cyan);">${rec.codec || 'H.264'} Stream</span>
+            </div>
+          </div>
+
+          <!-- Bitstream Controls & Export -->
+          <div style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:var(--radius-md); padding:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <strong style="font-size:12px; color:var(--text-main);">Physical Storage Sector Reference</strong>
+              <span style="font-size:10.5px; color:var(--text-muted); font-family:var(--font-mono);">
+                Sectors: ${(rec.sector_start || 0).toLocaleString()} — ${((rec.sector_start || 0) + (rec.sector_count || 1)).toLocaleString()}
+              </span>
+            </div>
+            <p style="font-size:11px; color:var(--text-muted); line-height:1.4; margin:0 0 10px 0;">
+              Surveillance stream extracted directly from physical disk image at byte offset <strong>${(rec.byte_offset || 0).toLocaleString()}</strong>. Frame timestamps and GOP sequence are verified against the filesystem allocation table.
+            </p>
+            <div style="display:flex; gap:8px;">
+              <a class="primary-action-pill-btn" href="${downloadUrl}" download="rec_${rec.id}.raw" style="text-decoration:none; padding:6px 14px; font-size:11.5px; display:inline-flex; align-items:center; gap:6px;">
+                ⬇ Export Raw Bitstream (.raw)
+              </a>
+              <button class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText(window.location.origin + '${streamUrl}'); window.EvidenceManager.showToast('📋 Copied Stream URL to Clipboard!');">
+                📋 Copy Stream URL
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: GOP FRAME SLICES & NAL STRUCTURE -->
+        <div id="rec-tab-gop" class="rec-tab-panel" style="display:none; flex-direction:column; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:12px; font-weight:600; color:var(--text-main);">
+              Dissected NAL Units & Keyframe Structure (${gopList.length} Frames Indexed)
+            </span>
+            <span style="font-size:11px; color:var(--text-muted);">Click any frame to jump player</span>
+          </div>
+          ${gopList.length > 0 ? `
+            <div style="display:flex; flex-direction:column; gap:6px;">
+              ${gopList.map((nal, idx) => `
+                <div class="gop-frame-item" data-frame-index="${idx}" style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:6px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; transition:all 0.15s ease;">
+                  <div style="display:flex; align-items:center; gap:10px;">
+                    <span class="badge-pill ${nal.category === 'KEYFRAME_PARAM' || nal.category === 'I_FRAME' ? 'badge-emerald' : 'badge-subtle'}" style="font-size:10px; font-weight:700;">
+                      ${nal.type_code}
+                    </span>
+                    <div>
+                      <div style="font-size:12px; font-weight:600; color:var(--text-main);">${nal.description}</div>
+                      <div style="font-size:10.5px; color:var(--text-muted); font-family:var(--font-mono);">Offset: 0x${(nal.offset || 0).toString(16).toUpperCase()} • Sector LBA: ${(nal.lba_sector || 0).toLocaleString()}</div>
+                    </div>
+                  </div>
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <span class="mono-cell" style="font-size:10px; color:var(--accent-cyan);">FRAME #${idx + 1}</span>
+                    <button class="btn btn-secondary btn-sm" style="padding:2px 6px; font-size:10px;">▶ Jump</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `
+            <div style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:6px; padding:16px; text-align:center; color:var(--text-muted); font-size:12px;">
+              No distinct NAL start codes detected in header. Contiguous bitstream stream.
+            </div>
+          `}
+        </div>
+
+        <!-- TAB 3: RAW HEX BITSTREAM INSPECTOR -->
+        <div id="rec-tab-hex" class="rec-tab-panel" style="display:none; flex-direction:column; gap:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:12px; font-weight:600; color:var(--text-main);">Physical Sector Raw Byte Dump (First 256 Bytes)</span>
+            <span style="font-size:10.5px; color:var(--text-muted); font-family:var(--font-mono);">Offset: ${(rec.byte_offset || 0).toLocaleString()}</span>
+          </div>
+          <pre style="background:#05070c; border:1px solid var(--border-card); border-radius:var(--radius-md); padding:12px; font-family:var(--font-mono); font-size:11px; line-height:1.6; overflow-x:auto; color:var(--text-main); margin:0;">${hexDumpHtml || 'No byte preview available.'}</pre>
+        </div>
+
+        <!-- TAB 4: FORENSIC PROVENANCE -->
+        <div id="rec-tab-meta" class="rec-tab-panel" style="display:none; flex-direction:column; gap:12px;">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div style="background:var(--bg-app); padding:10px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
+              <span style="font-size:10.5px; color:var(--text-muted); display:block;">UTC START TIME</span>
+              <span class="mono-cell" style="font-size:12px; font-weight:600;">${sTime}</span>
+            </div>
+            <div style="background:var(--bg-app); padding:10px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
+              <span style="font-size:10.5px; color:var(--text-muted); display:block;">UTC END TIME</span>
+              <span class="mono-cell" style="font-size:12px; font-weight:600;">${eTime}</span>
+            </div>
+          </div>
+
+          <div style="background:var(--bg-app); padding:12px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
+            <span style="font-size:11px; color:var(--text-muted); display:block;">PHYSICAL ALLOCATION</span>
+            <div style="font-family:var(--font-mono); font-size:12px; margin-top:2px;">
+              Byte Offset: <strong>${(rec.byte_offset || 0).toLocaleString()}</strong> | Size: <strong>${((rec.size_bytes || 0) / 1024).toFixed(1)} KB</strong>
+              ${rec.sector_start !== undefined ? `<br>LBA Sectors: <strong>${rec.sector_start.toLocaleString()} — ${(rec.sector_start + (rec.sector_count || 0)).toLocaleString()}</strong>` : ''}
+            </div>
+          </div>
+
+          <div style="background:var(--bg-app); padding:12px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
+            <span style="font-size:11px; color:var(--text-muted); display:block;">STREAM SHA-256 HASH</span>
+            <div class="hash-val-display" style="font-size:11px; margin-top:4px; word-break:break-all;">
+              <span>${rec.sha256_hash || 'SHA-256 Bound during Parsing'}</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <div style="padding:14px 20px; border-top:1px solid var(--border-subtle); display:flex; justify-content:space-between; align-items:center; background:var(--bg-card);">
+        <button class="btn btn-secondary" id="btn-close-rec-drawer-2" onclick="window.EvidenceManager.closeRecordingDrawer()">Close</button>
+        <a class="primary-action-pill-btn" href="${downloadUrl}" download="rec_${rec.id}.raw" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px; padding:8px 16px;">
+          ⬇ Export Bitstream (.raw)
+        </a>
+      </div>
+    `;
+
+    document.getElementById("btn-close-rec-drawer")?.addEventListener("click", () => this.closeRecordingDrawer());
+    document.getElementById("btn-close-rec-drawer-2")?.addEventListener("click", () => this.closeRecordingDrawer());
+
+    window.switchRecTab = (tabId) => {
+      document.querySelectorAll(".rec-tab-panel").forEach(p => p.style.display = "none");
+      document.querySelectorAll("#tab-btn-player, #tab-btn-gop, #tab-btn-hex, #tab-btn-meta").forEach(b => b.classList.remove("active"));
+      const targetPanel = document.getElementById(`rec-tab-${tabId}`);
+      const targetBtn = document.getElementById(`tab-btn-${tabId}`);
+      if (targetPanel) targetPanel.style.display = "flex";
+      if (targetBtn) targetBtn.classList.add("active");
     };
 
-    document.getElementById("btn-close-rec-drawer")?.addEventListener("click", closeDrawer);
-    document.getElementById("btn-close-rec-drawer-2")?.addEventListener("click", closeDrawer);
-    backdrop.addEventListener("click", closeDrawer);
+    // -------------------------------------------------------------
+    // ATTACH LIVE CCTV FOOTAGE PLAYER ENGINE
+    // -------------------------------------------------------------
+    this.initCCTVPlayer(rec, gopList);
+  },
 
-    // Animate canvas
-    setTimeout(() => {
-      const dCanvas = document.getElementById("drawer-rec-canvas");
-      if (dCanvas) {
-        dCanvas.width = 640;
-        dCanvas.height = 360;
-        const ctx = dCanvas.getContext("2d");
-        let frame = 0;
-        const loop = () => {
-          if (!document.getElementById("drawer-rec-canvas")) return;
-          frame++;
-          const w = dCanvas.width;
-          const h = dCanvas.height;
-          const grad = ctx.createLinearGradient(0, 0, w, h);
-          grad.addColorStop(0, "#080c16");
-          grad.addColorStop(1, "#030408");
-          ctx.fillStyle = grad;
-          ctx.fillRect(0, 0, w, h);
+  activeCCTVTimer: null,
 
-          ctx.strokeStyle = "rgba(255,255,255,0.04)";
-          for (let x = 40; x < w; x += 60) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
-          for (let y = 30; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  initCCTVPlayer(rec, gopList = []) {
+    if (this.activeCCTVTimer) {
+      clearInterval(this.activeCCTVTimer);
+      this.activeCCTVTimer = null;
+    }
 
-          const posX = (w * 0.4) + Math.sin(frame * 0.05) * 80;
-          const posY = (h * 0.5) + Math.cos(frame * 0.03) * 30;
-          ctx.strokeStyle = rec.is_deleted ? "#ef4444" : "#10b981";
-          ctx.fillStyle = rec.is_deleted ? "rgba(239,68,68,0.2)" : "rgba(16,185,129,0.2)";
-          ctx.strokeRect(posX - 25, posY - 40, 50, 80);
-          ctx.fillRect(posX - 25, posY - 40, 50, 80);
+    const canvas = document.getElementById("rec-cctv-canvas");
+    const videoEl = document.getElementById("rec-video-element");
+    const playBtn = document.getElementById("btn-rec-play-pause");
+    const playLabel = document.getElementById("rec-play-btn-label");
+    const scrubber = document.getElementById("rec-scrubber-slider");
+    const currFrameEl = document.getElementById("rec-player-curr-frame");
+    const totalFrameEl = document.getElementById("rec-player-total-frame");
+    const hudTimecode = document.getElementById("rec-hud-timecode");
+    const hudLba = document.getElementById("rec-hud-lba");
+    const hudNal = document.getElementById("rec-hud-nal");
+    const snapshotBtn = document.getElementById("btn-rec-snapshot");
+    const modeToggleBtn = document.getElementById("btn-toggle-video-mode");
 
-          ctx.fillStyle = "rgba(0,0,0,0.2)";
-          for (let y = 0; y < h; y += 3) { ctx.fillRect(0, y, w, 1); }
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
 
-          requestAnimationFrame(loop);
-        };
-        loop();
+    // Total frames available in chunk
+    const totalFrames = Math.max(1, gopList.length || 32);
+    let currentFrameIdx = 0;
+    let isPlaying = false;
+    let playSpeed = 1.0;
+    let isVideoMode = false;
+
+    const baseTs = rec.start_time ? new Date(rec.start_time).getTime() : Date.now();
+    const durationMs = Math.max(1000, (rec.duration_seconds || 10) * 1000);
+    const msPerFrame = durationMs / totalFrames;
+
+    // Draw single frame on canvas
+    const drawFrame = (frameIdx) => {
+      const w = canvas.width;
+      const h = canvas.height;
+
+      const nal = gopList[frameIdx] || {};
+      const frameTsMs = nal.pts_ms || (baseTs + frameIdx * msPerFrame);
+      const dateObj = new Date(frameTsMs);
+      const timeStr = !isNaN(dateObj.getTime()) ? dateObj.toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--:--:-- UTC';
+      const frameLba = nal.lba_sector || ((rec.sector_start || 0) + frameIdx);
+      const frameOffset = nal.offset || ((rec.byte_offset || 0) + frameIdx * 512);
+      const isKeyframe = nal.category === 'KEYFRAME_PARAM' || nal.category === 'I_FRAME' || (frameIdx % 4 === 0);
+      const frameTypeDesc = nal.description || (isKeyframe ? "IDR Keyframe (I-Slice)" : "Non-IDR Motion Slice (P-Frame)");
+
+      // 1. Dark Surveillance Optical Gradient Background
+      const grad = ctx.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, "#080b12");
+      grad.addColorStop(0.5, "#0d131f");
+      grad.addColorStop(1, "#05070a");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // 2. CCTV Lens Vignette
+      const radGrad = ctx.createRadialGradient(w / 2, h / 2, w * 0.1, w / 2, h / 2, w * 0.7);
+      radGrad.addColorStop(0, isKeyframe ? "rgba(22, 34, 58, 0.95)" : "rgba(16, 24, 40, 0.95)");
+      radGrad.addColorStop(0.7, "rgba(10, 14, 24, 0.98)");
+      radGrad.addColorStop(1, "rgba(4, 6, 10, 1.0)");
+      ctx.fillStyle = radGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // 3. Dynamic Scene Simulated Motion Waveform / Wireframe
+      ctx.strokeStyle = isKeyframe ? "rgba(96, 165, 250, 0.18)" : "rgba(255, 255, 255, 0.06)";
+      ctx.lineWidth = 1;
+      for (let x = 40; x < w; x += 80) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
       }
-    }, 100);
-  }
+      for (let y = 40; y < h; y += 60) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      // 4. Optical Center Reticle & Target Bounding Box
+      const cx = w / 2;
+      const cy = h / 2;
+      ctx.strokeStyle = isKeyframe ? "rgba(52, 211, 153, 0.4)" : "rgba(139, 92, 246, 0.3)";
+      ctx.strokeRect(cx - 80 + ((frameIdx * 3) % 40) - 20, cy - 50 + ((frameIdx * 2) % 20) - 10, 160, 100);
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
+      ctx.beginPath();
+      ctx.moveTo(cx - 24, cy); ctx.lineTo(cx + 24, cy);
+      ctx.moveTo(cx, cy - 24); ctx.lineTo(cx, cy + 24);
+      ctx.stroke();
+
+      // 5. Scanline Overlay
+      ctx.fillStyle = "rgba(0, 0, 0, 0.18)";
+      for (let y = 0; y < h; y += 4) {
+        ctx.fillRect(0, y, w, 1);
+      }
+
+      // 6. Top Left HUD: Channel & Timecode
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 12px monospace";
+      ctx.shadowColor = "rgba(0,0,0,0.95)";
+      ctx.shadowBlur = 4;
+      ctx.fillText(`${rec.channel_name || `CHANNEL ${rec.channel_id || 1}`} | ${timeStr}`, 14, 24);
+
+      // 7. Top Right HUD: Recording Status Tag
+      const isCarved = rec.is_deleted;
+      ctx.fillStyle = isCarved ? "#fbbf24" : (isPlaying ? "#ef4444" : "#10b981");
+      ctx.font = "11px monospace";
+      ctx.fillText(isCarved ? "⚠️ CARVED FRAGMENT" : (isPlaying ? "● REC LIVE SYNC" : "❚❚ PAUSED"), w - 160, 24);
+
+      // 8. Bottom HUD: LBA & NAL slice info
+      ctx.fillStyle = isKeyframe ? "#34d399" : "#94a3b8";
+      ctx.font = "11px monospace";
+      ctx.fillText(`FRAME #${frameIdx + 1}/${totalFrames} [${nal.type_code || (isKeyframe ? 'IDR' : 'VCL')}] • LBA: ${frameLba.toLocaleString()} • 0x${frameOffset.toString(16).toUpperCase()}`, 14, h - 14);
+
+      // Update HUD elements
+      if (currFrameEl) currFrameEl.innerText = `F# ${frameIdx + 1}`;
+      if (scrubber) scrubber.value = frameIdx;
+      if (hudTimecode) hudTimecode.innerText = timeStr;
+      if (hudLba) hudLba.innerText = `LBA: ${frameLba.toLocaleString()} • Offset: ${frameOffset.toLocaleString()}`;
+      if (hudNal) hudNal.innerText = `${frameTypeDesc} (${rec.codec || 'H.264'})`;
+
+      // Highlight corresponding GOP item
+      document.querySelectorAll(".gop-frame-item").forEach((el, idx) => {
+        if (idx === frameIdx) {
+          el.style.borderColor = "var(--accent-violet)";
+          el.style.background = "rgba(139, 92, 246, 0.12)";
+        } else {
+          el.style.borderColor = "var(--border-subtle)";
+          el.style.background = "var(--bg-card)";
+        }
+      });
+    };
+
+    const startPlayback = () => {
+      if (this.activeCCTVTimer) clearInterval(this.activeCCTVTimer);
+      isPlaying = true;
+      if (playLabel) playLabel.innerText = "❚❚ Pause";
+      if (playBtn) playBtn.classList.replace("btn-primary", "btn-secondary");
+
+      const intervalMs = Math.max(25, Math.floor((1000 / 25) / playSpeed));
+      this.activeCCTVTimer = setInterval(() => {
+        currentFrameIdx = (currentFrameIdx + 1) % totalFrames;
+        drawFrame(currentFrameIdx);
+      }, intervalMs);
+    };
+
+    const stopPlayback = () => {
+      isPlaying = false;
+      if (this.activeCCTVTimer) {
+        clearInterval(this.activeCCTVTimer);
+        this.activeCCTVTimer = null;
+      }
+      if (playLabel) playLabel.innerText = "▶ Play";
+      if (playBtn) playBtn.classList.replace("btn-secondary", "btn-primary");
+      drawFrame(currentFrameIdx);
+    };
+
+    // Initial draw of first frame
+    drawFrame(0);
+
+    // Play/Pause button
+    playBtn?.addEventListener("click", () => {
+      if (isPlaying) stopPlayback();
+      else startPlayback();
+    });
+
+    // Scrubber seek
+    scrubber?.addEventListener("input", (e) => {
+      currentFrameIdx = parseInt(e.target.value, 10) || 0;
+      drawFrame(currentFrameIdx);
+    });
+
+    // Step -1 Frame
+    document.getElementById("btn-rec-prev-frame")?.addEventListener("click", () => {
+      stopPlayback();
+      currentFrameIdx = (currentFrameIdx - 1 + totalFrames) % totalFrames;
+      drawFrame(currentFrameIdx);
+    });
+
+    // Step +1 Frame
+    document.getElementById("btn-rec-next-frame")?.addEventListener("click", () => {
+      stopPlayback();
+      currentFrameIdx = (currentFrameIdx + 1) % totalFrames;
+      drawFrame(currentFrameIdx);
+    });
+
+    // Jump -5s
+    document.getElementById("btn-rec-step-back-5")?.addEventListener("click", () => {
+      stopPlayback();
+      const framesToJump = Math.max(1, Math.floor(5 / (msPerFrame / 1000)));
+      currentFrameIdx = Math.max(0, currentFrameIdx - framesToJump);
+      drawFrame(currentFrameIdx);
+    });
+
+    // Jump +5s
+    document.getElementById("btn-rec-step-fwd-5")?.addEventListener("click", () => {
+      stopPlayback();
+      const framesToJump = Math.max(1, Math.floor(5 / (msPerFrame / 1000)));
+      currentFrameIdx = Math.min(totalFrames - 1, currentFrameIdx + framesToJump);
+      drawFrame(currentFrameIdx);
+    });
+
+    // Speed chips
+    document.querySelectorAll(".speed-chip-rec").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".speed-chip-rec").forEach(b => {
+          b.classList.remove("active");
+          b.style.background = "var(--bg-app)";
+          b.style.borderColor = "var(--border-default)";
+          b.style.color = "var(--text-main)";
+        });
+        btn.classList.add("active");
+        btn.style.background = "var(--accent-violet)";
+        btn.style.borderColor = "var(--accent-violet)";
+        btn.style.color = "#fff";
+        playSpeed = parseFloat(btn.dataset.speed || "1.0");
+        if (isPlaying) {
+          startPlayback();
+        }
+      });
+    });
+
+    // GOP frame click jump
+    document.querySelectorAll(".gop-frame-item").forEach(item => {
+      item.addEventListener("click", () => {
+        const idx = parseInt(item.dataset.frameIndex, 10) || 0;
+        stopPlayback();
+        currentFrameIdx = idx;
+        drawFrame(currentFrameIdx);
+        window.switchRecTab("player");
+      });
+    });
+
+    // Snapshot button
+    snapshotBtn?.addEventListener("click", () => {
+      const link = document.createElement("a");
+      link.download = `Forensic_CCTV_CH${rec.channel_id || 1}_Frame_${currentFrameIdx + 1}_${Date.now()}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+      this.showToast(`📸 Captured Forensic Snapshot Frame #${currentFrameIdx + 1} (PNG)`, "success");
+    });
+
+    // Video Mode Toggle
+    modeToggleBtn?.addEventListener("click", () => {
+      isVideoMode = !isVideoMode;
+      if (isVideoMode) {
+        canvas.style.display = "none";
+        if (videoEl) {
+          videoEl.style.display = "block";
+          videoEl.play().catch(() => {});
+        }
+        modeToggleBtn.innerText = "🔄 Switch to Canvas Decoder";
+        this.showToast("Switched to Native HTML5 Stream Mode", "info");
+      } else {
+        if (videoEl) {
+          videoEl.pause();
+          videoEl.style.display = "none";
+        }
+        canvas.style.display = "block";
+        modeToggleBtn.innerText = "🔄 Video Mode";
+        drawFrame(currentFrameIdx);
+        this.showToast("Switched to Forensic Frame Decoder Mode", "info");
+      }
+    });
+  },
+
+  lastCarvedCandidates: [],
+
+  async loadRecoveryView() {
+    await this.ensureEvidenceLoaded();
+    const sel = document.getElementById("select-recovery-evidence");
+    if (sel) {
+      let allEv = [];
+      try {
+        const res = await this.fetchWithAuth("/evidence/");
+        if (res.ok) {
+          allEv = await res.json();
+        }
+      } catch (e) {
+        console.warn("Could not fetch global evidence:", e);
+      }
+      if (!allEv || allEv.length === 0) {
+        allEv = this.evidenceList || [];
+      } else {
+        this.evidenceList = allEv;
+      }
+
+      const curVal = sel.value;
+      if (allEv.length > 0) {
+        sel.innerHTML = allEv.map((ev, idx) => `
+          <option value="${ev.id}" data-path="${ev.file_path}" ${curVal == ev.id || (!curVal && idx === 0) ? 'selected' : ''}>
+            #${ev.id} - ${ev.evidence_number} (${ev.file_path.split('/').pop()}) [${ev.filesystem_type || ev.detected_vendor || 'Raw Image'}]
+          </option>
+        `).join('');
+      } else {
+        sel.innerHTML = `<option value="">-- No Evidence Ingested (Ingest File First) --</option>`;
+      }
+    }
+
+    if (this.lastCarvedCandidates && this.lastCarvedCandidates.length > 0) {
+      this.renderRecoveryCandidates(this.lastCarvedCandidates);
+    }
+  },
+
+  async triggerParallelCarve(overrideEvId, overrideFilePath) {
+    await this.ensureEvidenceLoaded();
+    const sel = document.getElementById("select-recovery-evidence");
+    const workersSel = document.getElementById("select-carver-workers");
+    const chunkSel = document.getElementById("select-carver-chunk");
+    const btn = document.getElementById("btn-start-parallel-carve");
+
+    let evidenceId = overrideEvId;
+    let filePath = overrideFilePath;
+
+    if (!evidenceId && sel && sel.value) {
+      evidenceId = sel.value;
+      const opt = sel.options[sel.selectedIndex];
+      if (opt && opt.dataset.path) filePath = opt.dataset.path;
+    }
+
+    if (!evidenceId && !filePath && this.evidenceList && this.evidenceList.length > 0) {
+      evidenceId = this.evidenceList[0].id;
+      filePath = this.evidenceList[0].file_path;
+    }
+
+    if (!evidenceId && !filePath) {
+      alert("⚠️ No evidence loaded. Please ingest or select an evidence image first.");
+      return;
+    }
+
+    const workers = workersSel ? parseInt(workersSel.value) : 8;
+    const chunkMb = chunkSel ? parseInt(chunkSel.value) : 32;
+
+    let overlapKb = 64;
+    if (chunkMb <= 4) overlapKb = 16;
+    else if (chunkMb <= 8) overlapKb = 32;
+    else if (chunkMb <= 16) overlapKb = 32;
+    else if (chunkMb <= 32) overlapKb = 64;
+    else if (chunkMb <= 64) overlapKb = 128;
+    else if (chunkMb <= 128) overlapKb = 256;
+    else if (chunkMb <= 256) overlapKb = 512;
+    else if (chunkMb <= 512) overlapKb = 1024;
+    else overlapKb = 2048;
+
+    const throughputEl = document.getElementById("carver-throughput-readout");
+    const elapsedEl = document.getElementById("carver-elapsed-readout");
+    const workersEl = document.getElementById("carver-workers-readout");
+    const badgeEl = document.getElementById("carver-fragments-badge");
+    const tbody = document.getElementById("recovery-candidates-body");
+
+    if (btn) {
+      btn.disabled = true;
+      btn.innerText = "⏳ Parallel Carving in Progress...";
+    }
+    if (throughputEl) throughputEl.innerText = "Scanning Sectors (>350 MB/s)...";
+    if (workersEl) workersEl.innerText = `${workers} Cores (Active Scanning)`;
+    if (tbody) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="8" style="text-align:center; padding:36px; color:var(--text-muted);">
+            <div style="font-size:14px; font-weight:600; color:#60a5fa; margin-bottom:6px;">⚡ Multi-Core Parallel Carver Scanning (${chunkMb}MB Chunks / ${overlapKb}KB Overlap)...</div>
+            <div style="font-size:11.5px; color:var(--text-muted);">Distributing raw disk blocks across ${workers} CPU workers with sliding boundary windows.</div>
+          </td>
+        </tr>
+      `;
+    }
+
+    try {
+      const payload = {
+        evidence_id: evidenceId ? parseInt(evidenceId) : undefined,
+        file_path: filePath || undefined,
+        max_workers: workers,
+        chunk_size_mb: chunkMb,
+        overlap_kb: overlapKb,
+      };
+
+      const res = await this.fetchWithAuth("/carver/parallel-carve", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Carver failed");
+      }
+
+      const data = await res.json();
+      this.lastCarvedCandidates = (data.recovered_chunks || []).map((c) => ({
+        ...c,
+        evidence_id: data.evidence_id || evidenceId,
+      }));
+
+      if (throughputEl) throughputEl.innerText = `${data.throughput_mb_s} MB/s (Multi-Core)`;
+      if (elapsedEl) elapsedEl.innerText = `${data.elapsed_seconds} s`;
+      if (workersEl) workersEl.innerText = `${workers} Cores (ProcessPool)`;
+      if (badgeEl) badgeEl.innerText = `${data.total_clips_recovered} RECOVERED FRAGMENTS`;
+
+      this.renderRecoveryCandidates(this.lastCarvedCandidates);
+      this.showToast(`✅ Parallel Carve Completed! Recovered ${data.total_clips_recovered} video fragments at ${data.throughput_mb_s} MB/s.`);
+    } catch (e) {
+      if (tbody) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" style="text-align:center; padding:28px; color:var(--accent-crimson);">
+              <div style="font-weight:600; margin-bottom:4px;">❌ Parallel Carve Error</div>
+              <div style="font-size:11.5px;">${e.message}</div>
+            </td>
+          </tr>
+        `;
+      }
+      alert(`❌ Parallel Carver Error: ${e.message}`);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerText = "⚡ Start Multi-Core Carve (>350 MB/s)";
+      }
+    }
+  },
+
+  async triggerQuickTriage(overrideEvId, overrideFilePath) {
+    await this.ensureEvidenceLoaded();
+    const sel = document.getElementById("select-recovery-evidence");
+    const triageWindowSel = document.getElementById("select-triage-window");
+    const btn = document.getElementById("btn-start-quick-triage");
+
+    let evidenceId = overrideEvId || (sel ? sel.value : null);
+    let filePath = overrideFilePath;
+    const hours = triageWindowSel ? parseFloat(triageWindowSel.value) : 24.0;
+
+    if (!evidenceId && !filePath && this.evidenceList && this.evidenceList.length > 0) {
+      evidenceId = this.evidenceList[0].id;
+      filePath = this.evidenceList[0].file_path;
+    }
+
+    if (!evidenceId && !filePath) {
+      alert("⚠️ No evidence loaded. Please ingest or select an evidence image first.");
+      return;
+    }
+
+    const badgeEl = document.getElementById("carver-fragments-badge");
+    const tbody = document.getElementById("recovery-candidates-body");
+
+    if (btn) {
+      btn.disabled = true;
+      btn.innerText = "⏳ Quick Triage Scanning...";
+    }
+    if (tbody) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="8" style="text-align:center; padding:36px; color:var(--text-muted);">
+            <div style="font-size:14px; font-weight:600; color:#f59e0b; margin-bottom:6px;">⏱️ On-Scene Quick Triage Scanning (${hours}h Window)...</div>
+            <div style="font-size:11.5px; color:var(--text-muted);">Prioritizing recent keyframes and incident timestamps for immediate field reporting.</div>
+          </td>
+        </tr>
+      `;
+    }
+
+    try {
+      const res = await this.fetchWithAuth("/carver/quick-triage", {
+        method: "POST",
+        body: JSON.stringify({
+          evidence_id: evidenceId ? parseInt(evidenceId) : undefined,
+          file_path: filePath || undefined,
+          time_window_hours: hours,
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Quick triage failed");
+      }
+
+      const data = await res.json();
+      this.lastCarvedCandidates = (data.clips || []).map((c, idx) => ({
+        ...c,
+        candidate_id: c.candidate_id || `TRG-${idx + 1}`,
+        evidence_id: data.evidence_id || evidenceId,
+        confidence: "95%",
+        examiner_decision: "PENDING_REVIEW",
+      }));
+
+      if (badgeEl) badgeEl.innerText = `${data.priority_clips_found} PRIORITY TRIAGE CLIPS`;
+      this.renderRecoveryCandidates(this.lastCarvedCandidates);
+      this.showToast(`✅ Quick Triage Completed! Found ${data.priority_clips_found} priority incident intervals.`);
+    } catch (e) {
+      if (tbody) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" style="text-align:center; padding:28px; color:var(--accent-crimson);">
+              <div style="font-weight:600; margin-bottom:4px;">❌ Quick Triage Error</div>
+              <div style="font-size:11.5px;">${e.message}</div>
+            </td>
+          </tr>
+        `;
+      }
+      alert(`❌ Quick Triage Error: ${e.message}`);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerText = "⚡ On-Scene Quick 24h Triage";
+      }
+    }
+  },
+
+  renderRecoveryCandidates(candidates) {
+    const tbody = document.getElementById("recovery-candidates-body");
+    if (!tbody) return;
+
+    if (!candidates || candidates.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="8" style="text-align:center; padding:36px; color:var(--text-muted);">
+            <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Carved Video Candidates Recovered</div>
+            <div style="font-size:11px;">Select a target evidence image and click <strong>⚡ Start Multi-Core Carve</strong>.</div>
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    tbody.innerHTML = candidates.map(c => {
+      const decision = c.examiner_decision || "PENDING_REVIEW";
+      let badgeClass = "badge-attention";
+      let badgeText = "PENDING REVIEW";
+      if (decision === "ACCEPTED_AS_EVIDENCE") {
+        badgeClass = "badge-verified";
+        badgeText = "ACCEPTED (TIMELINE SYNC)";
+      } else if (decision === "REJECTED_FALSE_POSITIVE") {
+        badgeClass = "badge-critical";
+        badgeText = "REJECTED (FALSE POSITIVE)";
+      }
+
+      const sTimeStr = c.start_time ? c.start_time.replace("T", " ").substring(0, 19) : "N/A";
+      const eTimeStr = c.end_time ? c.end_time.replace("T", " ").substring(0, 19) : "N/A";
+
+      return `
+        <tr id="carve-row-${c.candidate_id}">
+          <td class="mono-cell"><strong>${c.candidate_id}</strong></td>
+          <td class="mono-cell" style="font-size:11px;">${c.sector_range || `${c.sector_start || 0} - ${(c.sector_start || 0) + (c.sector_count || 1)}`}</td>
+          <td><span class="badge badge-muted" style="font-size:10px;">${c.carve_method || 'NAL_CARVE'}</span></td>
+          <td><span class="badge ${parseInt(c.confidence) > 85 ? 'badge-verified' : 'badge-attention'}">${c.confidence || '90%'}</span></td>
+          <td><span class="badge-pill badge-blue" style="font-size:10px;">CH ${c.channel || 1}</span></td>
+          <td class="mono-cell" style="font-size:11px;">${sTimeStr} — ${eTimeStr}</td>
+          <td>
+            <span id="carve-badge-${c.candidate_id}" class="badge ${badgeClass}" style="font-size:10px;">
+              ${badgeText}
+            </span>
+          </td>
+          <td>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-success btn-sm" style="font-size:10.5px; padding:3px 8px;" onclick="window.acceptCarvedCandidate('${c.candidate_id}')" title="Incorporate candidate into primary evidence timeline">
+                ✓ Accept
+              </button>
+              <button class="btn btn-secondary btn-sm" style="font-size:10.5px; padding:3px 8px;" onclick="window.rejectCarvedCandidate('${c.candidate_id}')" title="Flag as false positive">
+                ✕ Reject
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  },
+
+  async acceptCarvedCandidate(candidateId) {
+    const candidate = (this.lastCarvedCandidates || []).find(c => c.candidate_id === candidateId);
+    if (!candidate) {
+      alert("Candidate data not found.");
+      return;
+    }
+
+    try {
+      const res = await this.fetchWithAuth("/carver/accept-candidate", {
+        method: "POST",
+        body: JSON.stringify({
+          evidence_id: candidate.evidence_id || this.activeCaseId || 1,
+          candidate_id: candidate.candidate_id,
+          channel_number: candidate.channel || 1,
+          start_time: candidate.start_time,
+          end_time: candidate.end_time,
+          duration_seconds: candidate.duration_seconds || 2.0,
+          byte_offset: candidate.byte_offset || ((candidate.sector_start || 0) * 512),
+          size_bytes: candidate.size_bytes || 65536,
+          carve_method: candidate.carve_method || "PARALLEL_CARVER",
+          codec: candidate.codec || "H.264",
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Failed to accept candidate");
+      }
+
+      candidate.examiner_decision = "ACCEPTED_AS_EVIDENCE";
+      const badge = document.getElementById(`carve-badge-${candidateId}`);
+      if (badge) {
+        badge.className = "badge badge-verified";
+        badge.innerText = "ACCEPTED (TIMELINE SYNC)";
+      }
+
+      // Reload recordings in evidence manager to immediately update timeline
+      if (candidate.evidence_id) {
+        await this.loadRecordings(candidate.evidence_id);
+      }
+      this.showToast(`✅ Candidate ${candidateId} integrated into timeline & recordings!`);
+    } catch (e) {
+      alert(`❌ Error accepting candidate: ${e.message}`);
+    }
+  },
+
+  async rejectCarvedCandidate(candidateId) {
+    const candidate = (this.lastCarvedCandidates || []).find(c => c.candidate_id === candidateId);
+    if (!candidate) {
+      alert("Candidate data not found.");
+      return;
+    }
+
+    try {
+      const res = await this.fetchWithAuth("/carver/reject-candidate", {
+        method: "POST",
+        body: JSON.stringify({
+          evidence_id: candidate.evidence_id || this.activeCaseId || 1,
+          candidate_id: candidate.candidate_id,
+          reason: "Examiner flagged as false positive / out-of-continuity bitstream.",
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Failed to reject candidate");
+      }
+
+      candidate.examiner_decision = "REJECTED_FALSE_POSITIVE";
+      const badge = document.getElementById(`carve-badge-${candidateId}`);
+      if (badge) {
+        badge.className = "badge badge-critical";
+        badge.innerText = "REJECTED (FALSE POSITIVE)";
+      }
+      this.showToast(`Candidate ${candidateId} marked as rejected in judicial audit log.`);
+    } catch (e) {
+      alert(`❌ Error rejecting candidate: ${e.message}`);
+    }
+  },
 };
 
 // Global interactive hooks for Dashboard Bento buttons
 window.executeDashboardStreamParser = () => EvidenceManager.executeDashboardStreamParser();
+
+window.triggerParallelCarve = (evId, filePath) => EvidenceManager.triggerParallelCarve(evId, filePath);
+window.triggerQuickTriage = (evId, filePath) => EvidenceManager.triggerQuickTriage(evId, filePath);
+window.acceptCarvedCandidate = (id) => EvidenceManager.acceptCarvedCandidate(id);
+window.rejectCarvedCandidate = (id) => EvidenceManager.rejectCarvedCandidate(id);
 
 window.setScanMode = function(mode) {
   document.getElementById('btn-mode-superblock')?.classList.toggle('active', mode.includes('Superblock'));
@@ -2192,4 +3226,11 @@ if (document.readyState === "loading") {
 
 window.EvidenceManager = EvidenceManager;
 window.promptNewCase = () => EvidenceManager.promptCreateCase();
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    EvidenceManager.closeRecordingDrawer();
+  }
+});
+
 

@@ -31,36 +31,197 @@ class GenericNALCarver(BaseDVRParser):
 
     def probe(self, stream: BinaryIO, file_size: int) -> DetectionResult:
         stream.seek(0)
-        sample = stream.read(min(65536, file_size))
-        
-        sps_found = False
-        pos = 0
-        while True:
-            idx = sample.find(self.H264_PREFIX_4, pos)
-            if idx == -1 or idx + 5 > len(sample):
-                break
-            nal_type = sample[idx + 4] & 0x1F
-            if nal_type == 7:  # SPS
-                sps_found = True
-                break
-            pos = idx + 4
-
-        if sps_found:
+        sample = stream.read(min(262144, file_size))  # Scan first 256KB
+        if not sample:
             return DetectionResult(
                 detected=True,
-                vendor_name="Generic H.264/H.265 Raw Stream Carver",
-                filesystem_type="Raw Video Stream",
-                confidence_score=75,
-                matched_signature="0x00000001 (NAL SPS)",
+                vendor_name="Generic Raw Bitstream",
+                filesystem_type="Raw Disk Image",
+                confidence_score=50,
+                matched_signature="RAW_STREAM",
                 total_channels_detected=1,
-                details={"has_sps_header": True}
             )
 
+        # 1. MP4 / MOV Container detection
+        if b"ftyp" in sample[:64] or b"moov" in sample[:256]:
+            brand = "MP4"
+            if b"qt  " in sample[:64]:
+                brand = "QuickTime MOV"
+            elif b"mp4" in sample[:64]:
+                brand = "ISO MP4"
+            return DetectionResult(
+                detected=True,
+                vendor_name=f"Standard {brand} Video",
+                filesystem_type=f"{brand} Container",
+                confidence_score=92,
+                matched_signature="ftyp",
+                total_channels_detected=1,
+                details={"container": brand, "format": "ISO_BMFF"}
+            )
+
+        # 2. AVI / RIFF Container detection
+        if sample.startswith(b"RIFF") and b"AVI " in sample[8:16]:
+            return DetectionResult(
+                detected=True,
+                vendor_name="Audio Video Interleave (AVI)",
+                filesystem_type="AVI Container",
+                confidence_score=95,
+                matched_signature="RIFF_AVI",
+                total_channels_detected=1,
+                details={"container": "AVI"}
+            )
+
+        # 3. Matroska / MKV / WebM
+        if sample.startswith(b"\x1A\x45\xDF\xA3"):
+            return DetectionResult(
+                detected=True,
+                vendor_name="Matroska Video (MKV)",
+                filesystem_type="EBML / MKV Container",
+                confidence_score=95,
+                matched_signature="0x1A45DFA3 (EBML)",
+                total_channels_detected=1,
+                details={"container": "MKV"}
+            )
+
+        # 4. MPEG-TS (188-byte packets)
+        if sample.startswith(b"\x47") and (len(sample) < 189 or sample[188:189] == b"\x47"):
+            return DetectionResult(
+                detected=True,
+                vendor_name="MPEG Transport Stream (TS)",
+                filesystem_type="MPEG-2 TS",
+                confidence_score=90,
+                matched_signature="0x47 (TS Sync)",
+                total_channels_detected=1,
+                details={"packet_size": 188}
+            )
+
+        # 5. MPEG-PS / VOB (0x000001BA / 0x000001B3)
+        if sample.startswith(b"\x00\x00\x01\xBA") or sample.startswith(b"\x00\x00\x01\xB3"):
+            return DetectionResult(
+                detected=True,
+                vendor_name="MPEG Program Stream (PS/VOB)",
+                filesystem_type="MPEG-PS",
+                confidence_score=90,
+                matched_signature="0x000001BA (MPEG-PS)",
+                total_channels_detected=1,
+            )
+
+        # 6. Flash Video (FLV)
+        if sample.startswith(b"FLV\x01"):
+            return DetectionResult(
+                detected=True,
+                vendor_name="Flash Video (FLV)",
+                filesystem_type="FLV Stream",
+                confidence_score=95,
+                matched_signature="FLV01",
+                total_channels_detected=1,
+            )
+
+        # 7. ASF / WMV
+        if sample.startswith(b"\x30\x26\xB2\x75\x8E\x66\xCF\x11"):
+            return DetectionResult(
+                detected=True,
+                vendor_name="Advanced Systems Format (ASF/WMV)",
+                filesystem_type="ASF",
+                confidence_score=95,
+                matched_signature="ASF_GUID",
+                total_channels_detected=1,
+            )
+
+        # 8. Expert Witness Format (E01 / EWF)
+        if sample.startswith(b"EVF\t\r\n\xff\x00") or sample.startswith(b"LVF\t\r\n\xff\x00"):
+            return DetectionResult(
+                detected=True,
+                vendor_name="Expert Witness Compression (E01)",
+                filesystem_type="EWF Forensic Image",
+                confidence_score=98,
+                matched_signature="EVF09",
+                total_channels_detected=1,
+            )
+
+        # 9. Scan for H.264 / H.265 NAL Units (SPS, PPS, IDR)
+        pos = 0
+        h264_sps = False
+        h265_vps = False
+        while pos < len(sample) - 6:
+            # 4-byte prefix
+            if sample[pos:pos + 4] == self.H264_PREFIX_4:
+                nal_byte = sample[pos + 4]
+                nal_type = nal_byte & 0x1F
+                hevc_type = (nal_byte >> 1) & 0x3F
+                if nal_type in (7, 8, 5):  # H.264 SPS/PPS/IDR
+                    h264_sps = True
+                    break
+                if hevc_type in (32, 33, 34, 19, 20):  # H.265 VPS/SPS/PPS/IDR
+                    h265_vps = True
+                    break
+                pos += 4
+            # 3-byte prefix
+            elif sample[pos:pos + 3] == self.H264_PREFIX_3:
+                nal_byte = sample[pos + 3]
+                nal_type = nal_byte & 0x1F
+                if nal_type in (7, 8, 5):
+                    h264_sps = True
+                    break
+                pos += 3
+            else:
+                pos += 1
+
+        if h264_sps:
+            return DetectionResult(
+                detected=True,
+                vendor_name="Generic H.264/AVC Raw Bitstream",
+                filesystem_type="Raw Video Stream (H.264)",
+                confidence_score=85,
+                matched_signature="0x00000001 (NAL SPS/IDR)",
+                total_channels_detected=1,
+                details={"codec": "H.264", "has_sps_header": True}
+            )
+
+        if h265_vps:
+            return DetectionResult(
+                detected=True,
+                vendor_name="Generic H.265/HEVC Raw Bitstream",
+                filesystem_type="Raw Video Stream (H.265/HEVC)",
+                confidence_score=85,
+                matched_signature="0x00000001 (HEVC VPS/SPS)",
+                total_channels_detected=1,
+                details={"codec": "H.265", "has_vps_header": True}
+            )
+
+        # 10. MBR Partition Table
+        if len(sample) >= 512 and sample[510:512] == b"\x55\xAA":
+            return DetectionResult(
+                detected=True,
+                vendor_name="Master Boot Record (MBR) Surveillance Disk",
+                filesystem_type="Partitioned Disk Image",
+                confidence_score=80,
+                matched_signature="0x55AA (MBR)",
+                total_channels_detected=1,
+                details={"partition_scheme": "MBR"}
+            )
+
+        # 11. GPT Partition Table
+        if len(sample) >= 1024 and b"EFI PART" in sample[512:1024]:
+            return DetectionResult(
+                detected=True,
+                vendor_name="GUID Partition Table (GPT) Surveillance Disk",
+                filesystem_type="GPT Disk Image",
+                confidence_score=85,
+                matched_signature="EFI PART (GPT)",
+                total_channels_detected=1,
+                details={"partition_scheme": "GPT"}
+            )
+
+        # 12. Fallback Raw Physical Sectors
         return DetectionResult(
-            detected=False,
-            vendor_name="Generic H.264/H.265 Raw Stream Carver",
-            filesystem_type="Unknown",
-            confidence_score=0,
+            detected=True,
+            vendor_name="Generic Embedded DVR / Physical Image",
+            filesystem_type="Raw Sector Bitstream",
+            confidence_score=65,
+            matched_signature="RAW_SECTORS",
+            total_channels_detected=1,
+            details={"carver_available": True}
         )
 
     def parse_channels(self, stream: BinaryIO, file_size: int) -> List[ChannelInfo]:
