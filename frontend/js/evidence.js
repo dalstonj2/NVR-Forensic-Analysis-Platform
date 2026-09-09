@@ -79,6 +79,9 @@ export const EvidenceManager = {
         const data = await res.json();
         if (data.access_token) {
           localStorage.setItem("forensics_token", data.access_token);
+          try {
+            document.cookie = `access_token=${data.access_token}; path=/; SameSite=Lax`;
+          } catch (e) {}
           return data.access_token;
         }
       }
@@ -92,6 +95,11 @@ export const EvidenceManager = {
     let token = localStorage.getItem("forensics_token");
     if (!token || token === "demo-jwt-token" || token.length < 30) {
       token = await this.login();
+    }
+    if (token) {
+      try {
+        document.cookie = `access_token=${token}; path=/; SameSite=Lax`;
+      } catch (e) {}
     }
     return token;
   },
@@ -2261,8 +2269,14 @@ export const EvidenceManager = {
     const rec = previewData || this.recordingsList.find(r => r.id === recordingId) || { id: recordingId, evidence_id: evidenceId };
     const sTime = rec.start_time ? new Date(rec.start_time).toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--';
     const eTime = rec.end_time ? new Date(rec.end_time).toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--';
-    const streamUrl = `/api/v1/evidence/${evidenceId}/recordings/${recordingId}/stream`;
-    const downloadUrl = `/api/v1/evidence/${evidenceId}/recordings/${recordingId}/download`;
+    const token = localStorage.getItem("forensics_token") || "";
+    const tokenParam = token ? `token=${encodeURIComponent(token)}` : "";
+    const playableMp4Url = `/api/v1/evidence/${evidenceId}/recordings/${recordingId}/playable.mp4${tokenParam ? '?' + tokenParam : ''}`;
+    const exportDavUrl = `/api/v1/evidence/${evidenceId}/recordings/${recordingId}/export-format?format=dav${tokenParam ? '&' + tokenParam : ''}`;
+    const exportHikUrl = `/api/v1/evidence/${evidenceId}/recordings/${recordingId}/export-format?format=hik${tokenParam ? '&' + tokenParam : ''}`;
+    const exportMp4Url = `/api/v1/evidence/${evidenceId}/recordings/${recordingId}/export-format?format=mp4${tokenParam ? '&' + tokenParam : ''}`;
+    const exportRawUrl = `/api/v1/evidence/${evidenceId}/recordings/${recordingId}/export-format?format=raw${tokenParam ? '&' + tokenParam : ''}`;
+    const downloadUrl = `/api/v1/evidence/${evidenceId}/recordings/${recordingId}/download${tokenParam ? '?' + tokenParam : ''}`;
     const gopList = rec.gop_structure || [];
     const hexStr = rec.hex_sample || "";
     const asciiStr = rec.ascii_sample || "";
@@ -2319,13 +2333,13 @@ export const EvidenceManager = {
         <div id="rec-tab-player" class="rec-tab-panel" style="display:flex; flex-direction:column; gap:12px;">
           <!-- CCTV Monitor Viewport -->
           <div style="background:#05070c; border-radius:var(--radius-lg); border:1px solid var(--border-default); overflow:hidden; position:relative; aspect-ratio:16/9; display:flex; flex-direction:column; justify-content:center; align-items:center; box-shadow:inset 0 0 40px rgba(0,0,0,0.8);">
-            <!-- Canvas Forensic Player -->
-            <canvas id="rec-cctv-canvas" width="640" height="360" style="width:100%; height:100%; display:block; object-fit:contain; background:#05070c;"></canvas>
-
-            <!-- Native HTML5 Video Element (Hidden by default, used when native video mode is toggled) -->
-            <video id="rec-video-element" controls playsinline preload="auto" style="width:100%; height:100%; object-fit:contain; background:#000; display:none;" src="${streamUrl}">
+            <!-- Native HTML5 Video Element (Streams real transmuxed MP4) -->
+            <video id="rec-video-element" controls playsinline preload="auto" style="width:100%; height:100%; object-fit:contain; background:#000; display:block;" src="${playableMp4Url}">
               Your browser does not support HTML5 video streaming.
             </video>
+
+            <!-- Canvas Forensic Player (Used for frame stepping / analysis mode) -->
+            <canvas id="rec-cctv-canvas" width="640" height="360" style="width:100%; height:100%; display:none; object-fit:contain; background:#05070c;"></canvas>
           </div>
 
           <!-- Player Controls Bar -->
@@ -2367,8 +2381,8 @@ export const EvidenceManager = {
                 <button class="btn btn-secondary btn-sm" id="btn-rec-snapshot" title="Capture high-resolution forensic snapshot frame (PNG)" style="padding:4px 8px; font-size:11px;">
                   📸 Snapshot (PNG)
                 </button>
-                <button class="btn btn-secondary btn-sm" id="btn-toggle-video-mode" title="Toggle between Forensic Frame Decoder and Native HTML5 Video" style="padding:4px 8px; font-size:11px;">
-                  🔄 Video Mode
+                <button class="btn btn-secondary btn-sm" id="btn-toggle-video-mode" title="Toggle between Native Video and Optical HUD Decoder" style="padding:4px 8px; font-size:11px;">
+                  🔄 HUD Mode
                 </button>
               </div>
             </div>
@@ -2381,22 +2395,31 @@ export const EvidenceManager = {
             </div>
           </div>
 
-          <!-- Bitstream Controls & Export -->
+          <!-- Pre-Imaged Format Reconstruction & Judicial Export -->
           <div style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:var(--radius-md); padding:12px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <strong style="font-size:12px; color:var(--text-main);">Physical Storage Sector Reference</strong>
+              <strong style="font-size:12px; color:var(--text-main);">Pre-Imaged Vendor Format Reconstruction</strong>
               <span style="font-size:10.5px; color:var(--text-muted); font-family:var(--font-mono);">
-                Sectors: ${(rec.sector_start || 0).toLocaleString()} — ${((rec.sector_start || 0) + (rec.sector_count || 1)).toLocaleString()}
+                LBA Sectors: ${(rec.sector_start || 0).toLocaleString()} — ${((rec.sector_start || 0) + (rec.sector_count || 1)).toLocaleString()}
               </span>
             </div>
             <p style="font-size:11px; color:var(--text-muted); line-height:1.4; margin:0 0 10px 0;">
-              Surveillance stream extracted directly from physical disk image at byte offset <strong>${(rec.byte_offset || 0).toLocaleString()}</strong>. Frame timestamps and GOP sequence are verified against the filesystem allocation table.
+              Export the video in its original pre-imaged vendor format for playback in native surveillance players (Dahua SmartPlayer, Hikvision VSPlayer, or Amped FIVE):
             </p>
-            <div style="display:flex; gap:8px;">
-              <a class="primary-action-pill-btn" href="${downloadUrl}" download="rec_${rec.id}.raw" style="text-decoration:none; padding:6px 14px; font-size:11.5px; display:inline-flex; align-items:center; gap:6px;">
-                ⬇ Export Raw Bitstream (.raw)
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <a class="primary-action-pill-btn" href="${exportDavUrl}" download="rec_${rec.id}_CH${rec.channel_id || 1}.dav" style="text-decoration:none; padding:6px 12px; font-size:11px; display:inline-flex; align-items:center; gap:6px;" title="Export authentic Dahua / CP Plus .dav file">
+                ⬇ Authentic Dahua (.dav)
               </a>
-              <button class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText(window.location.origin + '${streamUrl}'); window.EvidenceManager.showToast('📋 Copied Stream URL to Clipboard!');">
+              <a class="primary-action-pill-btn" href="${exportHikUrl}" download="rec_${rec.id}_CH${rec.channel_id || 1}.hik" style="text-decoration:none; padding:6px 12px; font-size:11px; display:inline-flex; align-items:center; gap:6px;" title="Export authentic Hikvision .hik file">
+                ⬇ Authentic Hikvision (.hik)
+              </a>
+              <a class="primary-action-pill-btn" href="${exportMp4Url}" download="rec_${rec.id}_CH${rec.channel_id || 1}.mp4" style="text-decoration:none; padding:6px 12px; font-size:11px; display:inline-flex; align-items:center; gap:6px;" title="Export universal court-admissible MP4 container">
+                ⬇ Universal Court MP4 (.mp4)
+              </a>
+              <a class="btn btn-secondary btn-sm" href="${exportRawUrl}" download="rec_${rec.id}_CH${rec.channel_id || 1}.raw" style="text-decoration:none; padding:6px 12px; font-size:11px; display:inline-flex; align-items:center; gap:6px;">
+                ⬇ Raw Sector Bits (.raw)
+              </a>
+              <button class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText(window.location.origin + '${playableMp4Url}'); window.EvidenceManager.showToast('📋 Copied Playable MP4 Stream URL!');">
                 📋 Copy Stream URL
               </button>
             </div>
@@ -2533,13 +2556,13 @@ export const EvidenceManager = {
     let currentFrameIdx = 0;
     let isPlaying = false;
     let playSpeed = 1.0;
-    let isVideoMode = false;
+    let isVideoMode = true; // Default to real native video stream
 
     const baseTs = rec.start_time ? new Date(rec.start_time).getTime() : Date.now();
     const durationMs = Math.max(1000, (rec.duration_seconds || 10) * 1000);
     const msPerFrame = durationMs / totalFrames;
 
-    // Draw single frame on canvas
+    // Draw single frame on canvas (Used in HUD / Canvas Decoder mode)
     const drawFrame = (frameIdx) => {
       const w = canvas.width;
       const h = canvas.height;
@@ -2634,32 +2657,69 @@ export const EvidenceManager = {
       });
     };
 
-    const startPlayback = () => {
-      if (this.activeCCTVTimer) clearInterval(this.activeCCTVTimer);
-      isPlaying = true;
-      if (playLabel) playLabel.innerText = "❚❚ Pause";
-      if (playBtn) playBtn.classList.replace("btn-primary", "btn-secondary");
+    // Video Element Time Synchronization
+    if (videoEl) {
+      videoEl.addEventListener("timeupdate", () => {
+        if (isVideoMode) {
+          const cur = videoEl.currentTime;
+          const dur = videoEl.duration || (rec.duration_seconds || 10);
+          const pct = Math.min(1, Math.max(0, cur / dur));
+          const currentLba = (rec.sector_start || 0) + Math.floor(pct * (rec.sector_count || totalFrames));
+          const frameIndex = Math.min(totalFrames - 1, Math.floor(pct * totalFrames));
+          const d = new Date(baseTs + (cur * 1000));
+          const timeStr = !isNaN(d.getTime()) ? d.toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--:--:-- UTC';
 
-      const intervalMs = Math.max(25, Math.floor((1000 / 25) / playSpeed));
-      this.activeCCTVTimer = setInterval(() => {
-        currentFrameIdx = (currentFrameIdx + 1) % totalFrames;
-        drawFrame(currentFrameIdx);
-      }, intervalMs);
+          if (currFrameEl) currFrameEl.innerText = `F# ${frameIndex + 1}`;
+          if (scrubber) scrubber.value = frameIndex;
+          if (hudTimecode) hudTimecode.innerText = timeStr;
+          if (hudLba) hudLba.innerText = `LBA: ${currentLba.toLocaleString()} • Start: ${(rec.sector_start || 0).toLocaleString()}`;
+        }
+      });
+
+      videoEl.addEventListener("play", () => {
+        isPlaying = true;
+        if (playLabel) playLabel.innerText = "❚❚ Pause";
+        if (playBtn) playBtn.classList.replace("btn-primary", "btn-secondary");
+      });
+
+      videoEl.addEventListener("pause", () => {
+        isPlaying = false;
+        if (playLabel) playLabel.innerText = "▶ Play";
+        if (playBtn) playBtn.classList.replace("btn-secondary", "btn-primary");
+      });
+    }
+
+    const startPlayback = () => {
+      if (isVideoMode && videoEl) {
+        videoEl.play().catch(() => {});
+      } else {
+        if (this.activeCCTVTimer) clearInterval(this.activeCCTVTimer);
+        isPlaying = true;
+        if (playLabel) playLabel.innerText = "❚❚ Pause";
+        if (playBtn) playBtn.classList.replace("btn-primary", "btn-secondary");
+
+        const intervalMs = Math.max(25, Math.floor((1000 / 25) / playSpeed));
+        this.activeCCTVTimer = setInterval(() => {
+          currentFrameIdx = (currentFrameIdx + 1) % totalFrames;
+          drawFrame(currentFrameIdx);
+        }, intervalMs);
+      }
     };
 
     const stopPlayback = () => {
-      isPlaying = false;
-      if (this.activeCCTVTimer) {
-        clearInterval(this.activeCCTVTimer);
-        this.activeCCTVTimer = null;
+      if (isVideoMode && videoEl) {
+        videoEl.pause();
+      } else {
+        isPlaying = false;
+        if (this.activeCCTVTimer) {
+          clearInterval(this.activeCCTVTimer);
+          this.activeCCTVTimer = null;
+        }
+        if (playLabel) playLabel.innerText = "▶ Play";
+        if (playBtn) playBtn.classList.replace("btn-secondary", "btn-primary");
+        drawFrame(currentFrameIdx);
       }
-      if (playLabel) playLabel.innerText = "▶ Play";
-      if (playBtn) playBtn.classList.replace("btn-secondary", "btn-primary");
-      drawFrame(currentFrameIdx);
     };
-
-    // Initial draw of first frame
-    drawFrame(0);
 
     // Play/Pause button
     playBtn?.addEventListener("click", () => {
@@ -2670,37 +2730,58 @@ export const EvidenceManager = {
     // Scrubber seek
     scrubber?.addEventListener("input", (e) => {
       currentFrameIdx = parseInt(e.target.value, 10) || 0;
-      drawFrame(currentFrameIdx);
+      if (isVideoMode && videoEl && videoEl.duration) {
+        const targetTime = (currentFrameIdx / totalFrames) * videoEl.duration;
+        videoEl.currentTime = targetTime;
+      } else {
+        drawFrame(currentFrameIdx);
+      }
     });
 
-    // Step -1 Frame
+    // Step -1 Frame (1/25th of a second)
     document.getElementById("btn-rec-prev-frame")?.addEventListener("click", () => {
       stopPlayback();
-      currentFrameIdx = (currentFrameIdx - 1 + totalFrames) % totalFrames;
-      drawFrame(currentFrameIdx);
+      if (isVideoMode && videoEl) {
+        videoEl.currentTime = Math.max(0, videoEl.currentTime - 0.04);
+      } else {
+        currentFrameIdx = (currentFrameIdx - 1 + totalFrames) % totalFrames;
+        drawFrame(currentFrameIdx);
+      }
     });
 
-    // Step +1 Frame
+    // Step +1 Frame (1/25th of a second)
     document.getElementById("btn-rec-next-frame")?.addEventListener("click", () => {
       stopPlayback();
-      currentFrameIdx = (currentFrameIdx + 1) % totalFrames;
-      drawFrame(currentFrameIdx);
+      if (isVideoMode && videoEl) {
+        videoEl.currentTime = Math.min(videoEl.duration || 10, videoEl.currentTime + 0.04);
+      } else {
+        currentFrameIdx = (currentFrameIdx + 1) % totalFrames;
+        drawFrame(currentFrameIdx);
+      }
     });
 
     // Jump -5s
     document.getElementById("btn-rec-step-back-5")?.addEventListener("click", () => {
-      stopPlayback();
-      const framesToJump = Math.max(1, Math.floor(5 / (msPerFrame / 1000)));
-      currentFrameIdx = Math.max(0, currentFrameIdx - framesToJump);
-      drawFrame(currentFrameIdx);
+      if (isVideoMode && videoEl) {
+        videoEl.currentTime = Math.max(0, videoEl.currentTime - 5);
+      } else {
+        stopPlayback();
+        const framesToJump = Math.max(1, Math.floor(5 / (msPerFrame / 1000)));
+        currentFrameIdx = Math.max(0, currentFrameIdx - framesToJump);
+        drawFrame(currentFrameIdx);
+      }
     });
 
     // Jump +5s
     document.getElementById("btn-rec-step-fwd-5")?.addEventListener("click", () => {
-      stopPlayback();
-      const framesToJump = Math.max(1, Math.floor(5 / (msPerFrame / 1000)));
-      currentFrameIdx = Math.min(totalFrames - 1, currentFrameIdx + framesToJump);
-      drawFrame(currentFrameIdx);
+      if (isVideoMode && videoEl) {
+        videoEl.currentTime = Math.min(videoEl.duration || 10, videoEl.currentTime + 5);
+      } else {
+        stopPlayback();
+        const framesToJump = Math.max(1, Math.floor(5 / (msPerFrame / 1000)));
+        currentFrameIdx = Math.min(totalFrames - 1, currentFrameIdx + framesToJump);
+        drawFrame(currentFrameIdx);
+      }
     });
 
     // Speed chips
@@ -2717,7 +2798,8 @@ export const EvidenceManager = {
         btn.style.borderColor = "var(--accent-violet)";
         btn.style.color = "#fff";
         playSpeed = parseFloat(btn.dataset.speed || "1.0");
-        if (isPlaying) {
+        if (videoEl) videoEl.playbackRate = playSpeed;
+        if (!isVideoMode && isPlaying) {
           startPlayback();
         }
       });
@@ -2727,33 +2809,56 @@ export const EvidenceManager = {
     document.querySelectorAll(".gop-frame-item").forEach(item => {
       item.addEventListener("click", () => {
         const idx = parseInt(item.dataset.frameIndex, 10) || 0;
-        stopPlayback();
         currentFrameIdx = idx;
-        drawFrame(currentFrameIdx);
+        if (isVideoMode && videoEl && videoEl.duration) {
+          videoEl.currentTime = (idx / totalFrames) * videoEl.duration;
+        } else {
+          stopPlayback();
+          drawFrame(currentFrameIdx);
+        }
         window.switchRecTab("player");
       });
     });
 
-    // Snapshot button
+    // Snapshot button (Capture from native video or canvas with forensic watermark)
     snapshotBtn?.addEventListener("click", () => {
+      const snapCanvas = document.createElement("canvas");
+      snapCanvas.width = 640;
+      snapCanvas.height = 360;
+      const snapCtx = snapCanvas.getContext("2d");
+
+      if (isVideoMode && videoEl && videoEl.videoWidth) {
+        snapCtx.drawImage(videoEl, 0, 0, 640, 360);
+      } else {
+        snapCtx.drawImage(canvas, 0, 0, 640, 360);
+      }
+
+      // Watermark
+      snapCtx.fillStyle = "rgba(0,0,0,0.7)";
+      snapCtx.fillRect(10, 320, 620, 30);
+      snapCtx.fillStyle = "#38bdf8";
+      snapCtx.font = "11px monospace";
+      const snapTs = hudTimecode?.innerText || sTime;
+      const snapLba = hudLba?.innerText || `LBA: ${rec.sector_start || 0}`;
+      snapCtx.fillText(`EVIDENCE #${rec.evidence_id} • ${rec.channel_name || 'CH 1'} • ${snapTs} • ${snapLba}`, 16, 340);
+
       const link = document.createElement("a");
-      link.download = `Forensic_CCTV_CH${rec.channel_id || 1}_Frame_${currentFrameIdx + 1}_${Date.now()}.png`;
-      link.href = canvas.toDataURL("image/png");
+      link.download = `Forensic_Snapshot_CH${rec.channel_id || 1}_Frame_${currentFrameIdx + 1}_${Date.now()}.png`;
+      link.href = snapCanvas.toDataURL("image/png");
       link.click();
-      this.showToast(`📸 Captured Forensic Snapshot Frame #${currentFrameIdx + 1} (PNG)`, "success");
+      this.showToast(`📸 Exported Forensic Snapshot Frame (PNG)`, "success");
     });
 
-    // Video Mode Toggle
+    // Video Mode / HUD Mode Toggle
     modeToggleBtn?.addEventListener("click", () => {
       isVideoMode = !isVideoMode;
       if (isVideoMode) {
         canvas.style.display = "none";
         if (videoEl) {
           videoEl.style.display = "block";
-          videoEl.play().catch(() => {});
         }
-        modeToggleBtn.innerText = "🔄 Switch to Canvas Decoder";
-        this.showToast("Switched to Native HTML5 Stream Mode", "info");
+        modeToggleBtn.innerText = "🔄 HUD Mode";
+        this.showToast("Switched to Hardware-Accelerated Video Mode", "info");
       } else {
         if (videoEl) {
           videoEl.pause();
@@ -2762,7 +2867,7 @@ export const EvidenceManager = {
         canvas.style.display = "block";
         modeToggleBtn.innerText = "🔄 Video Mode";
         drawFrame(currentFrameIdx);
-        this.showToast("Switched to Forensic Frame Decoder Mode", "info");
+        this.showToast("Switched to Optical HUD Forensic Decoder Mode", "info");
       }
     });
   },

@@ -80,6 +80,8 @@ class HikvisionHIKFSPlugin(HikvisionHIKFSParser):
     MAGIC_HKFS = b"HKFS"
     MAGIC_HKVS = b"HKVS"
     MAGIC_IFS5 = b"IFS5"
+    MAGIC_HIKVISION = b"HIKVISION@HANGZHOU"
+    MAGIC_HIK_DATE = b"HIK.2011"
 
     DELETION_MARKER = b"\xff\xff\xff\xff"
     SECTOR_SIZE = 512
@@ -97,26 +99,29 @@ class HikvisionHIKFSPlugin(HikvisionHIKFSParser):
 
     @property
     def signatures(self) -> List[bytes]:
-        return [self.MAGIC_HIKF, self.MAGIC_HKFS, self.MAGIC_HKVS, self.MAGIC_IFS5]
+        return [self.MAGIC_HIKF, self.MAGIC_HKFS, self.MAGIC_HKVS, self.MAGIC_IFS5, self.MAGIC_HIKVISION, self.MAGIC_HIK_DATE]
 
     def probe(self, stream: BinaryIO, file_size: int) -> DetectionResult:
         stream.seek(0)
         sample = stream.read(min(65536 * 2, file_size))
 
+        has_hikvision = (self.MAGIC_HIKVISION in sample) or (self.MAGIC_HIK_DATE in sample)
         has_hikf = self.MAGIC_HIKF in sample
         has_hkfs = self.MAGIC_HKFS in sample
         has_ifs = self.MAGIC_IFS5 in sample
         hkvs_count = sample.count(self.MAGIC_HKVS)
 
-        if has_hikf or has_hkfs or has_ifs or hkvs_count > 0:
-            if has_hikf or has_ifs:
+        if has_hikvision or has_hikf or has_hkfs or has_ifs or hkvs_count > 0:
+            if has_hikvision:
+                confidence = 99
+            elif has_hikf or has_ifs:
                 confidence = 98
             elif has_hkfs:
                 confidence = 92
             else:
                 confidence = min(90, 50 + hkvs_count * 8)
 
-            fs_type = "HIKFS" if (has_hikf or has_hkfs) else ("IFS5" if has_ifs else "HKVS Stream")
+            fs_type = "HIKFS" if (has_hikvision or has_hikf or has_hkfs) else ("IFS5" if has_ifs else "HKVS Stream")
             channels = self.parse_channels(stream, file_size)
 
             return DetectionResult(
@@ -124,14 +129,15 @@ class HikvisionHIKFSPlugin(HikvisionHIKFSParser):
                 vendor_name="Hikvision (HIKFS/IFS)",
                 filesystem_type=fs_type,
                 confidence_score=confidence,
-                matched_signature="HIKF" if has_hikf else ("IFS5" if has_ifs else "HKVS"),
+                matched_signature="HIKVISION" if has_hikvision else ("HIKF" if has_hikf else ("IFS5" if has_ifs else "HKVS")),
                 total_channels_detected=len(channels),
                 details={
+                    "has_hikvision_master_sector": has_hikvision,
                     "has_hikf_superblock": has_hikf,
                     "has_ifs_superblock": has_ifs,
                     "hkvs_packet_count": hkvs_count,
                     "channel_numbers": [c.channel_number for c in channels],
-                    "filesystem_version": "2.0" if has_hikf else "Legacy",
+                    "filesystem_version": "2011" if has_hikvision else ("2.0" if has_hikf else "Legacy"),
                 },
             )
 

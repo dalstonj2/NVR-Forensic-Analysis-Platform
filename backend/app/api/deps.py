@@ -1,5 +1,5 @@
 from typing import Generator, List, Callable, Optional, Union
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status, Request, Query
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
@@ -13,21 +13,31 @@ http_bearer = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
+    request: Request,
     auth_credentials: Optional[HTTPAuthorizationCredentials] = Depends(http_bearer),
+    token: Optional[str] = Query(None),
     db: Session = Depends(get_db),
 ) -> User:
     """
     Validates the bearer JWT token and extracts the active authenticated forensic user.
+    Supports Authorization header, query parameter (?token=...), or cookie for media streams.
     """
-    if not auth_credentials or not auth_credentials.credentials:
+    raw_token = None
+    if auth_credentials and auth_credentials.credentials:
+        raw_token = auth_credentials.credentials
+    elif token:
+        raw_token = token
+    elif request.cookies.get("access_token"):
+        raw_token = request.cookies.get("access_token")
+
+    if not raw_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication credentials required. Please provide a valid Bearer token.",
             headers={"WWW-Authenticate": "Bearer"},
         )
     
-    token = auth_credentials.credentials
-    payload = decode_access_token(token)
+    payload = decode_access_token(raw_token)
     if not payload or "sub" not in payload:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

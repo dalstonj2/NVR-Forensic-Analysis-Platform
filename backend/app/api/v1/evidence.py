@@ -24,6 +24,8 @@ from app.core.logging import audit_logger
 from app.services.case_service import CaseService
 from app.services.evidence_service import EvidenceService
 from app.services.hash_service import HashService
+from app.services.video_transmuxer import VideoTransmuxerService
+from app.services.vendor_container_reconstructor import VendorContainerReconstructor
 
 router = APIRouter()
 
@@ -567,6 +569,198 @@ def download_recording_chunk(
         file_chunk_generator(file_path, offset, size),
         media_type="application/octet-stream",
         headers=headers,
+    )
+
+
+@router.get("/{evidence_id}/recordings/{recording_id}/playable.mp4")
+@router.head("/{evidence_id}/recordings/{recording_id}/playable.mp4", include_in_schema=False)
+def stream_playable_mp4(
+    evidence_id: int,
+    recording_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
+):
+    """
+    Streams an authentic, browser-playable Fragmented MP4 (fMP4) video stream for the recording chunk.
+    De-encapsulates proprietary surveillance frames on-the-fly and supports full HTTP 206 Range requests.
+    Supports both GET (streaming body) and HEAD (header probe).
+    """
+    evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
+    if not evidence:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
+
+    rec = (
+        db.query(RecordingChunk)
+        .filter(RecordingChunk.id == recording_id, RecordingChunk.evidence_id == evidence_id)
+        .first()
+    )
+    if not rec:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recording chunk not found.")
+
+    file_path = Path(evidence.processing_copy_path or evidence.file_path)
+    if not file_path.exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence disk image file not found.")
+
+    with open(file_path, "rb") as f:
+        f.seek(rec.byte_offset)
+        raw_bytes = f.read(rec.size_bytes)
+
+    channel = db.query(CameraChannel).filter(CameraChannel.id == rec.channel_id).first()
+    ch_name = channel.name if channel else f"CH {rec.channel_id}"
+    ts_str = rec.start_time.strftime("%Y-%m-%d %H:%M:%S UTC") if rec.start_time else "--:--:-- UTC"
+    lba_info = f"LBA: {rec.sector_start or (rec.byte_offset // 512):,}"
+    cache_key = f"rec_{evidence_id}_{recording_id}_{rec.sha256_hash[:16] if rec.sha256_hash else rec.byte_offset}"
+
+    mp4_path = VideoTransmuxerService.transmux_to_playable_mp4(
+        raw_bytes=raw_bytes,
+        cache_key=cache_key,
+        fps=channel.fps if channel and channel.fps else 25,
+        channel_name=ch_name,
+        time_str=ts_str,
+        lba_info=lba_info,
+    )
+
+    if not mp4_path.exists():
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to transmux recording.")
+
+    total_size = mp4_path.stat().st_size
+    range_header = request.headers.get("range")
+    start = 0
+    end = total_size - 1
+
+    if range_header and range_header.startswith("bytes="):
+        try:
+            range_val = range_header.replace("bytes=", "").split("-")
+            if range_val[0]:
+                start = int(range_val[0])
+            if len(range_val) > 1 and range_val[1]:
+                end = int(range_val[1])
+            end = min(end, total_size - 1)
+            start = max(0, min(start, end))
+        except Exception:
+            start = 0
+            end = total_size - 1
+
+    chunk_length = (end - start) + 1
+
+    headers = {
+        "Content-Length": str(chunk_length),
+        "Content-Range": f"bytes {start}-{end}/{total_size}",
+        "Accept-Ranges": "bytes",
+        "Content-Disposition": f'inline; filename="rec_{rec.id}.mp4"',
+        "X-Forensic-Evidence-ID": str(evidence_id),
+        "X-Forensic-Recording-ID": str(recording_id),
+    }
+
+    status_code = status.HTTP_206_PARTIAL_CONTENT if range_header else status.HTTP_200_OK
+
+    if request.method == "HEAD":
+        return Response(
+            content=b"",
+            status_code=status_code,
+            media_type="video/mp4",
+            headers=headers,
+        )
+
+    def mp4_chunk_generator(p: Path, start_offset: int, length: int, buf_size: int = 65536):
+        with open(p, "rb") as f:
+            f.seek(start_offset)
+            remaining = length
+            while remaining > 0:
+                to_read = min(buf_size, remaining)
+                data = f.read(to_read)
+                if not data:
+                    break
+                remaining -= len(data)
+                yield data
+
+    return StreamingResponse(
+        mp4_chunk_generator(mp4_path, start, chunk_length),
+        status_code=status_code,
+        media_type="video/mp4",
+        headers=headers,
+    )
+
+
+@router.get("/{evidence_id}/recordings/{recording_id}/export-format")
+def export_recording_in_format(
+    evidence_id: int,
+    recording_id: int,
+    format: str = Query("mp4", pattern="^(dav|hik|mp4|raw)$"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
+):
+    """
+    Exports the recording chunk reconstructed into its initial pre-imaged format
+    (.dav for Dahua, .hik for Hikvision, .mp4 for Universal, or .raw for raw bytes).
+    """
+    evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
+    if not evidence:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
+
+    rec = (
+        db.query(RecordingChunk)
+        .filter(RecordingChunk.id == recording_id, RecordingChunk.evidence_id == evidence_id)
+        .first()
+    )
+    if not rec:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recording chunk not found.")
+
+    file_path = Path(evidence.processing_copy_path or evidence.file_path)
+    if not file_path.exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence disk image file not found.")
+
+    with open(file_path, "rb") as f:
+        f.seek(rec.byte_offset)
+        raw_bytes = f.read(rec.size_bytes)
+
+    channel = db.query(CameraChannel).filter(CameraChannel.id == rec.channel_id).first()
+    ch_num = channel.channel_number if channel else 1
+
+    if format == "dav":
+        data = VendorContainerReconstructor.reconstruct_dahua_dav(
+            raw_bytes=raw_bytes,
+            channel_number=ch_num,
+            start_time=rec.start_time,
+        )
+        filename = f"rec_{rec.id}_CH{ch_num}.dav"
+        media_type = "application/octet-stream"
+    elif format == "hik":
+        data = VendorContainerReconstructor.reconstruct_hikvision_hik(
+            raw_bytes=raw_bytes,
+            channel_number=ch_num,
+            start_time=rec.start_time,
+        )
+        filename = f"rec_{rec.id}_CH{ch_num}.hik"
+        media_type = "application/octet-stream"
+    elif format == "mp4":
+        cache_key = f"rec_{evidence_id}_{recording_id}_{rec.sha256_hash[:16] if rec.sha256_hash else rec.byte_offset}"
+        mp4_path = VideoTransmuxerService.transmux_to_playable_mp4(
+            raw_bytes=raw_bytes,
+            cache_key=cache_key,
+            fps=channel.fps if channel and channel.fps else 25,
+            channel_name=channel.name if channel else f"CH {ch_num}",
+        )
+        with open(mp4_path, "rb") as mf:
+            data = mf.read()
+        filename = f"rec_{rec.id}_CH{ch_num}.mp4"
+        media_type = "video/mp4"
+    else:
+        data = raw_bytes
+        filename = f"rec_{rec.id}_CH{ch_num}.raw"
+        media_type = "application/octet-stream"
+
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Length": str(len(data)),
+            "X-Forensic-Format": format,
+            "X-Forensic-Evidence-ID": str(evidence_id),
+            "X-Forensic-Recording-ID": str(recording_id),
+        }
     )
 
 
