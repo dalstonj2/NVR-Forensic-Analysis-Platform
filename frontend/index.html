@@ -2080,8 +2080,7 @@
             style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:14px; margin-bottom:14px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
             <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
               <div>
-                <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">EVIDENCE CASE
-                  / SYNTHETIC SAMPLE</label>
+                <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">FORENSIC SAMPLE</label>
                 <select id="static-select-sample" class="custom-input-field"
                   style="font-size:12px; padding:6px 10px; min-width:260px;">
                   <option value="0">Sample 1: Hikvision (Hash Mismatch & Gaps)</option>
@@ -2091,18 +2090,28 @@
               </div>
 
               <div>
-                <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">OLLAMA
-                  MODEL</label>
+                <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">OLLAMA MODEL</label>
                 <input type="text" id="static-model-input" class="custom-input-field" value="llama3.2"
-                  style="font-size:12px; padding:6px 10px; width:130px;" />
+                  style="font-size:12px; padding:6px 10px; width:120px;" />
+              </div>
+
+              <div>
+                <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">REAL EVIDENCE ID</label>
+                <input type="number" id="static-evidence-id-input" class="custom-input-field" min="1"
+                  style="font-size:12px; padding:6px 10px; width:110px;" placeholder="Evidence ID" value="1" />
               </div>
             </div>
 
-            <div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
               <button class="pill-action-tag"
                 style="background:var(--accent-purple-gradient); color:white; border:none; padding:8px 16px; font-weight:600; cursor:pointer;"
                 onclick="runStaticAiReview()">
-                ⚡ Run AI Anomaly Review
+                ⚡ Run Sample AI Review
+              </button>
+              <button class="pill-action-tag"
+                style="background:rgba(59,130,246,0.2); color:#60a5fa; border:1px solid rgba(59,130,246,0.4); padding:8px 16px; font-weight:600; cursor:pointer;"
+                onclick="runStaticEvidenceReview()">
+                🔍 Review Evidence ID
               </button>
             </div>
           </div>
@@ -2117,7 +2126,7 @@
                 style="display:flex; flex-direction:column; gap:8px; max-height:400px; overflow-y:auto;">
                 <div
                   style="padding:16px; text-align:center; color:var(--text-muted); border:1px dashed var(--border-card); border-radius:4px; font-size:11.5px;">
-                  Click <strong>"Run AI Anomaly Review"</strong> to trigger the explainable forensic evaluation.
+                  Select a sample or evidence ID and click review to trigger explainable forensic anomaly detection.
                 </div>
               </div>
             </div>
@@ -2126,10 +2135,14 @@
               style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:14px; display:flex; flex-direction:column;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
                 <strong style="font-size:12.5px; color:var(--text-main);">Court-Admissible AI Briefing</strong>
-                <span id="static-report-status" style="font-size:10.5px; color:var(--text-accent);">READY</span>
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+                  <button id="static-download-pdf" class="pill-action-tag" style="font-size:10.5px; padding:4px 10px; background:rgba(239,68,68,0.15); color:#f87171; border:1px solid rgba(239,68,68,0.3); cursor:pointer;" onclick="downloadStaticAnomalyReport('pdf')" title="Download Anomaly Report PDF">📄 PDF</button>
+                  <button id="static-download-docx" class="pill-action-tag" style="font-size:10.5px; padding:4px 10px; background:rgba(59,130,246,0.15); color:#60a5fa; border:1px solid rgba(59,130,246,0.3); cursor:pointer;" onclick="downloadStaticAnomalyReport('docx')" title="Download Anomaly Report DOCX">📝 DOCX</button>
+                  <span id="static-report-status" style="font-size:10.5px; color:var(--text-accent);">READY</span>
+                </div>
               </div>
               <pre id="static-report-output"
-                style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:4px; padding:12px; font-family:var(--font-mono); font-size:11px; line-height:1.5; color:var(--text-main); max-height:380px; overflow-y:auto; white-space:pre-wrap;">Select a case and click Run AI Anomaly Review to generate the summary.</pre>
+                style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:4px; padding:12px; font-family:var(--font-mono); font-size:11px; line-height:1.5; color:var(--text-main); max-height:380px; overflow-y:auto; white-space:pre-wrap;">Select a sample or enter an Evidence ID, then run the review.</pre>
             </div>
           </div>
         </div>
@@ -2640,6 +2653,13 @@
         if (viewId === 'recovery') window.EvidenceManager.loadRecoveryView();
         if (viewId === 'audit') window.EvidenceManager.loadAuditLogs();
         if (viewId === 'reports') window.EvidenceManager.syncReportsView();
+        if (viewId === 'device-id') window.EvidenceManager.loadDeviceIdentificationView();
+        if (viewId === 'ai-review') {
+          const evInput = document.getElementById('static-evidence-id-input');
+          if (evInput && window.EvidenceManager.evidenceList && window.EvidenceManager.evidenceList.length > 0) {
+            evInput.value = window.EvidenceManager.evidenceList[0].id;
+          }
+        }
       }
     };
 
@@ -2864,57 +2884,148 @@
       document.getElementById('btn-mode-deepcarve').classList.toggle('active', mode.includes('Deep Sector'));
     }
 
-    window.runStaticAiReview = async function () {
-      const sampleIdx = parseInt(document.getElementById('static-select-sample')?.value || '0');
-      const model = document.getElementById('static-model-input')?.value || 'llama3.2';
-      const outputEl = document.getElementById('static-report-output');
-      const statusEl = document.getElementById('static-report-status');
+    let staticActiveEvidenceId = null;
+
+    async function getAuthHeaders() {
+      const headers = { 'Content-Type': 'application/json' };
+      const token = localStorage.getItem('forensics_token') || localStorage.getItem('token');
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      return headers;
+    }
+
+    function renderStaticAnomalies(anomalies) {
       const anomListEl = document.getElementById('static-anomalies-list');
+      if (!anomListEl) return;
+      if (!Array.isArray(anomalies) || anomalies.length === 0) {
+        anomListEl.innerHTML = '<div style="padding:16px; text-align:center; color:var(--accent-emerald); border:1px dashed var(--border-card); border-radius:4px; font-size:11.5px;">No anomalies detected in this evidence record.</div>';
+        return;
+      }
+      anomListEl.innerHTML = anomalies.map((a, i) => `
+        <div style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:4px; padding:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <strong style="font-size:12px; color:var(--text-main);">${i + 1}. ${a.title}</strong>
+            <span style="font-size:10px; font-weight:700; color:${a.severity === 'CRITICAL' ? '#ef4444' : (a.severity === 'HIGH' ? '#f59e0b' : '#3b82f6')};">${a.severity}</span>
+          </div>
+          <p style="font-size:11px; color:var(--text-muted); margin-bottom:4px;">${a.evidence}</p>
+          <div style="font-size:10.5px; color:#60a5fa;"><strong>Action:</strong> ${a.recommendation}</div>
+        </div>
+      `).join('');
+    }
+
+    function finishStaticReport(data, evidenceId = null) {
+      staticActiveEvidenceId = evidenceId;
+      const statusEl = document.getElementById('static-report-status');
+      if (statusEl) {
+        statusEl.innerText = data.ollama_available ? 'AI GENERATED (OLLAMA)' : 'DETERMINISTIC FALLBACK';
+      }
       const badgeEl = document.getElementById('static-ollama-badge');
+      if (badgeEl) {
+        badgeEl.className = data.ollama_available ? 'badge-pill badge-emerald' : 'badge-pill badge-amber';
+        badgeEl.innerText = data.ollama_available ? 'OLLAMA ACTIVE' : 'DETERMINISTIC AUDIT';
+      }
+      renderStaticAnomalies(data.anomalies);
+      const outEl = document.getElementById('static-report-output');
+      if (outEl) {
+        outEl.innerText = data.llm_report || data.deterministic_report;
+      }
+      ['static-download-pdf', 'static-download-docx'].forEach(id => {
+        const btn = document.getElementById(id);
+        if (btn) {
+          btn.disabled = false;
+          btn.style.opacity = '1';
+        }
+      });
+    }
 
-      if (statusEl) statusEl.innerText = "EVALUATING...";
-      if (outputEl) outputEl.innerText = "Analyzing case telemetry & generating court-grounded AI brief...";
-
+    window.runStaticAiReview = async function () {
+      const sampleIdx = parseInt(document.getElementById('static-select-sample')?.value || '0', 10);
+      const model = document.getElementById('static-model-input')?.value || 'llama3.2';
+      const statusEl = document.getElementById('static-report-status');
+      const outputEl = document.getElementById('static-report-output');
+      if (statusEl) statusEl.innerText = 'EVALUATING...';
+      if (outputEl) outputEl.innerText = 'Analyzing sample and generating forensic anomaly report...';
       try {
-        const token = localStorage.getItem('forensics_token');
         const res = await fetch('/api/v1/anomaly/demo-report', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-          },
+          headers: await getAuthHeaders(),
           body: JSON.stringify({ sample_index: sampleIdx, model: model, use_ollama: true })
         });
-
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-
-        if (statusEl) statusEl.innerText = data.ollama_available ? "AI GENERATED (OLLAMA)" : "DETERMINISTIC FALLBACK";
-        if (badgeEl) {
-          badgeEl.className = data.ollama_available ? "badge-pill badge-emerald" : "badge-pill badge-amber";
-          badgeEl.innerText = data.ollama_available ? "OLLAMA ACTIVE" : "DETERMINISTIC AUDIT";
-        }
-
-        if (anomListEl && Array.isArray(data.anomalies)) {
-          anomListEl.innerHTML = data.anomalies.map((a, i) => `
-            <div style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:4px; padding:10px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                <strong style="font-size:12px; color:var(--text-main);">${i + 1}. ${a.title}</strong>
-                <span style="font-size:10px; font-weight:700; color:${a.severity === 'CRITICAL' ? '#ef4444' : (a.severity === 'HIGH' ? '#f59e0b' : '#3b82f6')};">${a.severity}</span>
-              </div>
-              <p style="font-size:11px; color:var(--text-muted); margin-bottom:4px;">${a.evidence}</p>
-              <div style="font-size:10.5px; color:#60a5fa;"><strong>Action:</strong> ${a.recommendation}</div>
-            </div>
-          `).join('');
-        }
-
-        if (outputEl) {
-          outputEl.innerText = data.llm_report || data.deterministic_report;
-        }
+        finishStaticReport(await res.json(), null);
       } catch (err) {
-        console.warn("Static Anomaly Review Error:", err);
-        if (statusEl) statusEl.innerText = "ERROR";
-        if (outputEl) outputEl.innerText = `Failed to contact anomaly review API: ${err.message}\nMake sure FastAPI backend is running on port 8000.`;
+        if (statusEl) statusEl.innerText = 'ERROR';
+        if (outputEl) outputEl.innerText = `Failed to run anomaly review: ${err.message}`;
+      }
+    };
+
+    window.runStaticEvidenceReview = async function () {
+      const evidenceId = parseInt(document.getElementById('static-evidence-id-input')?.value || '0', 10);
+      const model = document.getElementById('static-model-input')?.value || 'llama3.2';
+      if (!evidenceId) {
+        alert('Enter a valid Evidence ID (e.g. 1) to review.');
+        return;
+      }
+      const statusEl = document.getElementById('static-report-status');
+      const outputEl = document.getElementById('static-report-output');
+      if (statusEl) statusEl.innerText = 'EVALUATING EVIDENCE...';
+      if (outputEl) outputEl.innerText = `Reading evidence item #${evidenceId} telemetry and generating forensic anomaly report...`;
+      try {
+        const res = await fetch(`/api/v1/anomaly/evaluate-evidence/${evidenceId}?model=${encodeURIComponent(model)}&use_ollama=true`, {
+          method: 'POST',
+          headers: await getAuthHeaders()
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        finishStaticReport(await res.json(), evidenceId);
+      } catch (err) {
+        if (statusEl) statusEl.innerText = 'ERROR';
+        if (outputEl) outputEl.innerText = `Failed to review evidence ID ${evidenceId}: ${err.message}`;
+      }
+    };
+
+    window.downloadStaticAnomalyReport = async function (format) {
+      const visibleReportText = document.getElementById('static-report-output')?.innerText || '';
+      if (!visibleReportText || visibleReportText.includes('Select a sample')) {
+        alert('Run an anomaly review first, then export the report.');
+        return;
+      }
+      const statusEl = document.getElementById('static-report-status');
+      const targetBtn = document.getElementById(format === 'pdf' ? 'static-download-pdf' : 'static-download-docx');
+      if (statusEl) statusEl.innerText = `EXPORTING ${format.toUpperCase()}...`;
+      if (targetBtn) targetBtn.disabled = true;
+      try {
+        const sampleIdx = parseInt(document.getElementById('static-select-sample')?.value || '0', 10);
+        const res = await fetch(`/api/v1/anomaly/demo-report/export/${format}`, {
+          method: 'POST',
+          headers: await getAuthHeaders(),
+          body: JSON.stringify({
+            sample_index: sampleIdx,
+            use_ollama: false,
+            include_llm_text: false,
+            report_text: visibleReportText,
+            case_data: {
+              case_id: staticActiveEvidenceId ? `Evidence ${staticActiveEvidenceId}` : 'Selected Sample',
+              evidence_id: staticActiveEvidenceId || sampleIdx
+            }
+          })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const downloadUrl = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = downloadUrl;
+        a.download = `Forensic_Anomaly_Report.${format}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(downloadUrl);
+        if (statusEl) statusEl.innerText = 'REPORT EXPORTED';
+      } catch (err) {
+        if (statusEl) statusEl.innerText = 'EXPORT ERROR';
+        alert(`Could not export ${format.toUpperCase()} report: ${err.message}`);
+      } finally {
+        if (targetBtn) targetBtn.disabled = false;
       }
     };
   </script>

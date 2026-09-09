@@ -5,6 +5,10 @@ from app.services.anomaly_reporting.anomaly_detector import (
     detect_anomalies,
     severity_counts,
 )
+from app.services.anomaly_reporting.exports import (
+    export_anomaly_report_docx,
+    export_anomaly_report_pdf,
+)
 from app.services.anomaly_reporting.report_formatter import (
     REPORT_SECTIONS,
     build_ollama_report_prompt,
@@ -22,9 +26,12 @@ __all__ = [
     "REPORT_SECTIONS",
     "build_ollama_report_prompt",
     "detect_anomalies",
+    "export_anomaly_report_docx",
+    "export_anomaly_report_pdf",
     "format_anomaly_report",
     "report_format_template",
     "severity_counts",
     "synthetic_forensic_cases",
     "synthetic_instruction_examples",
 ]
+

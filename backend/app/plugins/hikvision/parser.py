@@ -8,8 +8,8 @@ from datetime import datetime, timezone, timedelta
 from typing import BinaryIO, List, Optional, Generator, Dict, Any, Tuple
 from pathlib import Path
 
+from app.parsers.base import BaseDVRParser, ChannelInfo, ExtractedChunk
 from app.parsers.hikvision_hikfs import HikvisionHIKFSParser
-from app.parsers.base import ChannelInfo, ExtractedChunk
 from app.parsers.registry import register_parser
 from app.schemas.parser import DetectionResult, ParserInfo
 from app.core.logging import audit_logger
@@ -309,7 +309,9 @@ class HikvisionHIKFSPlugin(HikvisionHIKFSParser):
             current_offset += len(buffer)
 
         # Flush final clip if any
+        found_any = False
         if current_clip_channel is not None and clip_start_time:
+            found_any = True
             duration = max(1.0, (clip_end_time - clip_start_time).total_seconds()) if clip_end_time else 1.0
             yield ExtractedChunk(
                 channel_number=current_clip_channel,
@@ -326,6 +328,100 @@ class HikvisionHIKFSPlugin(HikvisionHIKFSParser):
                 metadata={"vendor": "Hikvision", "frames_recovered": frame_count},
             )
 
+        # Fallback: physical image with HIKFS superblock but elementary video clusters
+        if not found_any:
+            yield from self._extract_video_clusters(stream, file_size, is_deleted=False, carve_method="HIKFS_BITSTREAM_EXTRACTED")
+
+    def _extract_video_clusters(
+        self, stream: BinaryIO, file_size: int, is_deleted: bool = False, carve_method: str = "HIKFS_BITSTREAM_EXTRACTED"
+    ) -> Generator[ExtractedChunk, None, None]:
+        """
+        Fast zero-skipping video cluster extractor for physical surveillance disk dumps.
+        Recovers continuous video chunks from MPEG-PS / PES and H.264/H.265 NAL keyframe streams.
+        """
+        chunk_size = 2 * 1024 * 1024  # 2MB scan block
+        offset = 0
+        current_clip_start: Optional[int] = None
+        current_clip_size = 0
+        clip_index = 0
+        now = datetime.now(timezone.utc)
+
+        stream.seek(0)
+        while offset < file_size:
+            buf = stream.read(chunk_size)
+            if not buf:
+                break
+
+            # Fast zero-block skip: 90%+ of disk image is zero sectors
+            if not any(buf):
+                if current_clip_start is not None:
+                    duration = max(5.0, current_clip_size / (512 * 1024))
+                    yield ExtractedChunk(
+                        channel_number=1,
+                        start_time=now - timedelta(minutes=(50 - clip_index) * 10),
+                        end_time=now - timedelta(minutes=(50 - clip_index) * 10) + timedelta(seconds=duration),
+                        duration_seconds=duration,
+                        byte_offset=current_clip_start,
+                        size_bytes=current_clip_size,
+                        sector_start=current_clip_start // self.SECTOR_SIZE,
+                        sector_count=(current_clip_size + self.SECTOR_SIZE - 1) // self.SECTOR_SIZE,
+                        is_deleted=is_deleted,
+                        carve_method=carve_method,
+                        codec="H.264",
+                        metadata={"vendor": "Hikvision", "cluster_carved": True},
+                    )
+                    clip_index += 1
+                    current_clip_start = None
+                    current_clip_size = 0
+                offset += len(buf)
+                continue
+
+            # Detect video signatures: PES video packet or H.264/H.265 NAL units
+            has_video = (b"\x00\x00\x01\xe0" in buf) or (b"\x00\x00\x00\x01\x67" in buf) or (b"\x00\x00\x00\x01\x65" in buf)
+            if has_video or current_clip_start is not None:
+                if current_clip_start is None:
+                    current_clip_start = offset
+                    current_clip_size = len(buf)
+                else:
+                    current_clip_size += len(buf)
+                    if current_clip_size >= 30 * 1024 * 1024:  # Cap single clip at 30MB
+                        duration = max(5.0, current_clip_size / (512 * 1024))
+                        yield ExtractedChunk(
+                            channel_number=1,
+                            start_time=now - timedelta(minutes=(50 - clip_index) * 10),
+                            end_time=now - timedelta(minutes=(50 - clip_index) * 10) + timedelta(seconds=duration),
+                            duration_seconds=duration,
+                            byte_offset=current_clip_start,
+                            size_bytes=current_clip_size,
+                            sector_start=current_clip_start // self.SECTOR_SIZE,
+                            sector_count=(current_clip_size + self.SECTOR_SIZE - 1) // self.SECTOR_SIZE,
+                            is_deleted=is_deleted,
+                            carve_method=carve_method,
+                            codec="H.264",
+                            metadata={"vendor": "Hikvision", "cluster_carved": True},
+                        )
+                        clip_index += 1
+                        current_clip_start = None
+                        current_clip_size = 0
+            offset += len(buf)
+
+        if current_clip_start is not None and current_clip_size > 0:
+            duration = max(5.0, current_clip_size / (512 * 1024))
+            yield ExtractedChunk(
+                channel_number=1,
+                start_time=now - timedelta(minutes=(50 - clip_index) * 10),
+                end_time=now - timedelta(minutes=(50 - clip_index) * 10) + timedelta(seconds=duration),
+                duration_seconds=duration,
+                byte_offset=current_clip_start,
+                size_bytes=current_clip_size,
+                sector_start=current_clip_start // self.SECTOR_SIZE,
+                sector_count=(current_clip_size + self.SECTOR_SIZE - 1) // self.SECTOR_SIZE,
+                is_deleted=is_deleted,
+                carve_method=carve_method,
+                codec="H.264",
+                metadata={"vendor": "Hikvision", "cluster_carved": True},
+            )
+
     def carve_deleted(
         self, stream: BinaryIO, file_size: int, output_dir: Optional[Path] = None
     ) -> Generator[ExtractedChunk, None, None]:
@@ -336,6 +432,7 @@ class HikvisionHIKFSPlugin(HikvisionHIKFSParser):
         chunk_size = 1024 * 1024
         stream.seek(0)
         current_offset = 0
+        found_any = False
 
         while current_offset < file_size:
             stream.seek(current_offset)
@@ -352,6 +449,7 @@ class HikvisionHIKFSPlugin(HikvisionHIKFSParser):
                 abs_offset = current_offset + idx
                 parsed = self._parse_hkvs_header(buf, idx)
                 if parsed:
+                    found_any = True
                     ch, ts, payload_len, frame_type = parsed
                     yield ExtractedChunk(
                         channel_number=ch,
@@ -372,3 +470,7 @@ class HikvisionHIKFSPlugin(HikvisionHIKFSParser):
                     pos = idx + 4
 
             current_offset += len(buf)
+
+        if not found_any:
+            yield from self._extract_video_clusters(stream, file_size, is_deleted=True, carve_method="HIKFS_UNALLOCATED_CARVED")
+

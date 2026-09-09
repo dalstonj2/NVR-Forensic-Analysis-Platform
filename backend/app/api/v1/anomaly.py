@@ -3,7 +3,9 @@ FastAPI Router for LLM-Assisted Forensic Anomaly Reporting & Ollama Integration.
 """
 from typing import List, Dict, Any, Optional
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -20,6 +22,8 @@ from app.services.anomaly_reporting import (
     detect_anomalies,
     format_anomaly_report,
     build_ollama_report_prompt,
+    export_anomaly_report_docx,
+    export_anomaly_report_pdf,
     severity_counts,
 )
 
@@ -46,6 +50,11 @@ class AnomalyReportResponse(BaseModel):
     deterministic_report: str
     llm_report: Optional[str] = None
     prompt: str
+
+
+class AnomalyExportRequest(AnomalyReportRequest):
+    include_llm_text: bool = True
+    report_text: Optional[str] = None
 
 
 @router.get("/samples")
@@ -127,11 +136,16 @@ def generate_anomaly_report(payload: AnomalyReportRequest):
     if payload.use_ollama:
         target_url = (payload.ollama_url or OLLAMA_BASE_URL).rstrip("/")
         try:
-            with httpx.Client(timeout=25.0) as client:
+            with httpx.Client(timeout=120.0) as client:
                 ollama_payload = {
                     "model": payload.model,
                     "prompt": prompt,
                     "stream": False,
+                    "options": {
+                        "temperature": 0,
+                        "num_predict": 700,
+                        "num_ctx": 2048,
+                    },
                 }
                 resp = client.post(f"{target_url}/api/generate", json=ollama_payload)
                 if resp.status_code == 200:
@@ -143,7 +157,7 @@ def generate_anomaly_report(payload: AnomalyReportRequest):
         except httpx.ConnectError:
             ollama_error = "Ollama is not running locally (Connection refused on port 11434). Showing deterministic forensic report."
         except httpx.TimeoutException:
-            ollama_error = "Ollama request timed out after 25s. Showing deterministic forensic report."
+            ollama_error = "Ollama request timed out after 120s. Showing deterministic forensic report."
         except Exception as e:
             ollama_error = f"Ollama communication error: {str(e)}"
 
@@ -160,47 +174,62 @@ def generate_anomaly_report(payload: AnomalyReportRequest):
     )
 
 
-@router.post("/evaluate-evidence/{evidence_id}", response_model=AnomalyReportResponse)
-def evaluate_real_evidence_item(
-    evidence_id: int,
-    model: str = Query("llama3.2"),
-    use_ollama: bool = Query(True),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """
-    Extracts structured telemetry from an ingested Evidence item in the database,
-    evaluates it through rule-based anomaly detection, and generates an AI forensic summary.
-    """
-    evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
-    if not evidence:
-        raise HTTPException(status_code=404, detail=f"Evidence item {evidence_id} not found.")
+def _report_text_for_export(payload: AnomalyExportRequest) -> str:
+    if payload.report_text:
+        return payload.report_text
+    report = generate_anomaly_report(payload)
+    if payload.include_llm_text and report.llm_report:
+        return report.llm_report
+    return report.deterministic_report
 
-    case = db.query(Case).filter(Case.id == evidence.case_id).first() if evidence.case_id else None
-    channels = db.query(CameraChannel).filter(CameraChannel.evidence_id == evidence.id).all()
-    chunks = db.query(RecordingChunk).filter(RecordingChunk.evidence_id == evidence.id).all()
-    audit_logs = db.query(AuditLog).filter(AuditLog.evidence_id == evidence.id).order_by(AuditLog.id.asc()).all()
 
-    # Build structured representation matching anomaly detector schema
-    case_data = {
+def _build_case_data_from_evidence(
+    evidence: EvidenceItem,
+    case: Optional[Case],
+    current_user: User,
+    channels: List[CameraChannel],
+    chunks: List[RecordingChunk],
+    audit_logs: List[AuditLog],
+) -> Dict[str, Any]:
+    current_sha256 = evidence.sha256_hash
+    file_exists = False
+    if evidence.file_path:
+        evidence_path = Path(evidence.file_path)
+        file_exists = evidence_path.exists()
+        if file_exists:
+            try:
+                from app.services.integrity.hashing import calculate_sha256
+
+                current_sha256 = calculate_sha256(str(evidence_path))
+            except Exception as e:
+                audit_logger.warning(f"Could not recalculate current SHA-256 for anomaly review: {e}")
+
+    parser_confidence = evidence.confidence_score if evidence.confidence_score is not None else 50
+
+    return {
         "case_id": case.case_number if case else "CASE-ACTIVE",
         "evidence_id": evidence.evidence_number,
         "examiner": current_user.username,
         "source": evidence.file_path,
         "integrity": {
             "expected_sha256": evidence.sha256_hash,
-            "current_sha256": evidence.sha256_hash,
+            "current_sha256": current_sha256,
             "md5": evidence.md5_hash,
             "integrity_verified": evidence.integrity_verified,
+        },
+        "file": {
+            "exists": file_exists,
+            "size_bytes": evidence.file_size_bytes,
         },
         "parser": {
             "vendor": evidence.detected_vendor or "UNKNOWN",
             "filesystem": evidence.filesystem_type or "UNKNOWN",
-            "confidence_score": (evidence.confidence_score / 100.0) if evidence.confidence_score else 0.50,
+            "confidence_score": parser_confidence,
         },
         "timeline": {
             "gaps": [],
             "overlaps": [],
+            "channels_count": len(channels),
         },
         "recovery": {
             "deleted_segments": sum(1 for c in chunks if c.is_deleted),
@@ -216,6 +245,104 @@ def evaluate_real_evidence_item(
             for log in audit_logs
         ],
     }
+
+
+@router.get("/demo-report/export/pdf")
+@router.post("/demo-report/export/pdf")
+def export_demo_report_pdf(payload: Optional[AnomalyExportRequest] = None):
+    """Exports an anomaly review report as PDF bytes."""
+    payload = payload or AnomalyExportRequest()
+    report_text = _report_text_for_export(payload)
+    pdf_bytes = export_anomaly_report_pdf(report_text)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="forensic_anomaly_report.pdf"'},
+    )
+
+
+@router.get("/demo-report/export/docx")
+@router.post("/demo-report/export/docx")
+def export_demo_report_docx(payload: Optional[AnomalyExportRequest] = None):
+    """Exports an anomaly review report as DOCX bytes."""
+    payload = payload or AnomalyExportRequest()
+    report_text = _report_text_for_export(payload)
+    docx_bytes = export_anomaly_report_docx(report_text)
+    return Response(
+        content=docx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": 'attachment; filename="forensic_anomaly_report.docx"'},
+    )
+
+
+def _load_evidence_context(db: Session, evidence_id: int):
+    evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
+    if not evidence:
+        raise HTTPException(status_code=404, detail=f"Evidence item {evidence_id} not found.")
+
+    case = db.query(Case).filter(Case.id == evidence.case_id).first() if evidence.case_id else None
+    channels = db.query(CameraChannel).filter(CameraChannel.evidence_id == evidence.id).all()
+    chunks = db.query(RecordingChunk).filter(RecordingChunk.evidence_id == evidence.id).all()
+    audit_logs = db.query(AuditLog).filter(AuditLog.evidence_id == evidence.id).order_by(AuditLog.id.asc()).all()
+    return evidence, case, channels, chunks, audit_logs
+
+
+@router.get("/evaluate-evidence/{evidence_id}/export/pdf")
+@router.post("/evaluate-evidence/{evidence_id}/export/pdf")
+def export_evidence_report_pdf(
+    evidence_id: int,
+    model: str = Query("llama3.2"),
+    use_ollama: bool = Query(True),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Exports a real ingested evidence anomaly review as PDF bytes."""
+    evidence, case, channels, chunks, audit_logs = _load_evidence_context(db, evidence_id)
+    case_data = _build_case_data_from_evidence(evidence, case, current_user, channels, chunks, audit_logs)
+    report = generate_anomaly_report(AnomalyReportRequest(case_data=case_data, model=model, use_ollama=use_ollama))
+    pdf_bytes = export_anomaly_report_pdf(report.llm_report or report.deterministic_report)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="evidence_{evidence_id}_anomaly_report.pdf"'},
+    )
+
+
+@router.get("/evaluate-evidence/{evidence_id}/export/docx")
+@router.post("/evaluate-evidence/{evidence_id}/export/docx")
+def export_evidence_report_docx(
+    evidence_id: int,
+    model: str = Query("llama3.2"),
+    use_ollama: bool = Query(True),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Exports a real ingested evidence anomaly review as DOCX bytes."""
+    evidence, case, channels, chunks, audit_logs = _load_evidence_context(db, evidence_id)
+    case_data = _build_case_data_from_evidence(evidence, case, current_user, channels, chunks, audit_logs)
+    report = generate_anomaly_report(AnomalyReportRequest(case_data=case_data, model=model, use_ollama=use_ollama))
+    docx_bytes = export_anomaly_report_docx(report.llm_report or report.deterministic_report)
+    return Response(
+        content=docx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="evidence_{evidence_id}_anomaly_report.docx"'},
+    )
+
+
+@router.post("/evaluate-evidence/{evidence_id}", response_model=AnomalyReportResponse)
+def evaluate_real_evidence_item(
+    evidence_id: int,
+    model: str = Query("llama3.2"),
+    use_ollama: bool = Query(True),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Extracts structured telemetry from an ingested Evidence item in the database,
+    evaluates it through rule-based anomaly detection, and generates an AI forensic summary.
+    """
+    evidence, case, channels, chunks, audit_logs = _load_evidence_context(db, evidence_id)
+    case_data = _build_case_data_from_evidence(evidence, case, current_user, channels, chunks, audit_logs)
 
     return generate_anomaly_report(
         AnomalyReportRequest(

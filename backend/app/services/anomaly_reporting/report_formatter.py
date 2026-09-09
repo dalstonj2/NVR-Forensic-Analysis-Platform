@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import json
 from typing import Any, Dict, List, Optional
 
 from app.services.anomaly_reporting.anomaly_detector import detect_anomalies, severity_counts
@@ -143,14 +144,59 @@ def format_anomaly_report(
     return "\n".join(lines)
 
 
+def _compact_case_for_llm(case_data: Dict[str, Any]) -> Dict[str, Any]:
+    """Keep only the fields needed for a fast, grounded LLM explanation."""
+    timeline = case_data.get("timeline", {})
+    recovery = case_data.get("recovery", {})
+    parser = case_data.get("parser", {})
+    integrity = case_data.get("integrity", {})
+    recordings = case_data.get("recordings", [])
+    custody_chain = case_data.get("custody_chain", [])
+
+    return {
+        "case_id": case_data.get("case_id"),
+        "evidence_id": case_data.get("evidence_id"),
+        "examiner": case_data.get("examiner"),
+        "source": case_data.get("source"),
+        "integrity": {
+            "expected_sha256": integrity.get("expected_sha256") or case_data.get("sha256_expected"),
+            "current_sha256": integrity.get("current_sha256") or case_data.get("sha256_current"),
+            "md5": integrity.get("md5") or case_data.get("md5"),
+            "integrity_verified": integrity.get("integrity_verified", case_data.get("integrity_verified")),
+        },
+        "parser": {
+            "vendor": parser.get("vendor") or case_data.get("vendor"),
+            "filesystem": parser.get("filesystem") or case_data.get("filesystem"),
+            "confidence_score": parser.get("confidence_score", case_data.get("confidence_score")),
+            "matched_signature": parser.get("matched_signature"),
+        },
+        "timeline": {
+            "gaps": timeline.get("gaps", [])[:5],
+            "overlaps": timeline.get("overlaps", [])[:5],
+            "channels_count": timeline.get("channels_count"),
+        },
+        "recovery": {
+            "deleted_segments": recovery.get("deleted_segments", 0),
+            "recovered_chunks": recovery.get("recovered_chunks"),
+            "failed_segments": recovery.get("failed_segments", [])[:5],
+        },
+        "custody_chain": custody_chain[:8],
+        "recording_sample": recordings[:5],
+    }
+
+
 def build_ollama_report_prompt(case_data: Dict[str, Any], anomalies: List[Dict[str, Any]]) -> str:
     """Build a grounded prompt for Ollama to explain detected anomalies."""
+    compact_case = _compact_case_for_llm(case_data)
+    compact_anomalies = anomalies[:12]
     return (
         "You are assisting a DVR/NVR forensic examiner.\n"
         "Use only the structured data below. Do not invent evidence.\n"
         "Separate verified facts from interpretation.\n"
-        "Write the report using the provided forensic report format.\n\n"
+        "Write a concise forensic anomaly review in the provided report sections.\n"
+        "Keep the answer under 700 words.\n\n"
         f"Report format sections: {', '.join(REPORT_SECTIONS)}\n\n"
-        f"Structured case data:\n{case_data}\n\n"
-        f"Detected rule-based anomalies:\n{anomalies}\n"
+        f"Structured case data:\n{json.dumps(compact_case, default=str, ensure_ascii=True)}\n\n"
+        f"Detected rule-based anomalies:\n{json.dumps(compact_anomalies, default=str, ensure_ascii=True)}\n"
     )
+

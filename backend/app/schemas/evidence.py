@@ -64,3 +64,7 @@ class EvidenceProbeResponse(BaseModel):
     file_path: str
     detection_results: List[DetectionResult]
     primary_detection: Optional[DetectionResult] = None
+    hex_preview: Optional[str] = None
+    matched_signature: Optional[str] = None
+    status_text: Optional[str] = None
+

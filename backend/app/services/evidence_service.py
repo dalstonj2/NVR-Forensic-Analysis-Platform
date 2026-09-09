@@ -378,6 +378,33 @@ class EvidenceService:
         return True
 
     @staticmethod
+    def get_superblock_hex_preview(file_path: Union[str, Path], max_bytes: int = 1024) -> str:
+        """Generates authentic forensic hex & ASCII inspection dump of Sector 0 and master superblock."""
+        try:
+            path = EvidenceService.validate_evidence_path(str(file_path))
+            if not path.exists():
+                return "// Evidence bitstream file not found on disk."
+            with open(path, "rb") as f:
+                data = f.read(max_bytes)
+            if not data:
+                return "// Evidence file is empty (0 bytes)."
+
+            lines = []
+            for i in range(0, len(data), 16):
+                chunk = data[i:i + 16]
+                hex_part = " ".join(f"{b:02x}" for b in chunk)
+                if len(chunk) < 16:
+                    hex_part = hex_part.ljust(16 * 3 - 1)
+                ascii_part = "".join(chr(b) if 32 <= b <= 126 else "." for b in chunk)
+                part1 = hex_part[:23]
+                part2 = hex_part[24:] if len(hex_part) > 24 else ""
+                lines.append(f"{i:08x}  {part1:<23}  {part2:<23}  |{ascii_part}|")
+            return "\n".join(lines)
+        except Exception as e:
+            return f"// Hex preview error: {e}"
+
+
+    @staticmethod
     def probe_evidence(db: Session, evidence_id: int) -> Tuple[EvidenceItem, List[DetectionResult]]:
         """Runs probe across all registered vendor plugins on an existing evidence file."""
         evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
@@ -509,7 +536,11 @@ class EvidenceService:
             # 2. Extract Active Recordings (Gap 1: Binds evidence hash at parse time)
             f.seek(0)
             active_count = 0
+            active_offsets = set()
             for chunk in parser.extract_recordings(f, file_size):
+                if (chunk.byte_offset, chunk.size_bytes) in active_offsets:
+                    continue
+                active_offsets.add((chunk.byte_offset, chunk.size_bytes))
                 ch_obj = channel_map.get(chunk.channel_number, channel_map[min(channel_map.keys())])
                 rec = RecordingChunk(
                     evidence_id=evidence.id,
@@ -532,9 +563,13 @@ class EvidenceService:
 
             # 3. Carve Deleted Footage if requested (Gap 1)
             carved_count = 0
+            carved_offsets = set()
             if carve_deleted:
                 f.seek(0)
                 for chunk in parser.carve_deleted(f, file_size):
+                    if (chunk.byte_offset, chunk.size_bytes) in carved_offsets:
+                        continue
+                    carved_offsets.add((chunk.byte_offset, chunk.size_bytes))
                     ch_obj = channel_map.get(chunk.channel_number, channel_map[min(channel_map.keys())])
                     rec = RecordingChunk(
                         evidence_id=evidence.id,
@@ -554,6 +589,7 @@ class EvidenceService:
                     )
                     db.add(rec)
                     carved_count += 1
+
 
             evidence.status = "PARSED"
             db.commit()

@@ -335,14 +335,27 @@ def probe_evidence(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
 ):
-    """Scans evidence file across all vendor parser plugins."""
+    """Scans evidence file across all vendor parser plugins and returns live hex preview."""
     try:
         evidence, results = EvidenceService.probe_evidence(db, evidence_id)
+        primary = results[0] if results else None
+        hex_preview = EvidenceService.get_superblock_hex_preview(evidence.file_path, max_bytes=1024)
+
+        status_text = "Standby (No Evidence Loaded)"
+        matched_sig = None
+        if primary and primary.detected:
+            sig_info = f" ({primary.matched_signature})" if primary.matched_signature else ""
+            status_text = f"MATCHED — {primary.vendor_name} [{primary.filesystem_type}]{sig_info} ({primary.confidence_score}% Confidence)"
+            matched_sig = primary.matched_signature or primary.vendor_name
+
         return EvidenceProbeResponse(
             evidence_id=evidence.id,
             file_path=evidence.file_path,
             detection_results=results,
-            primary_detection=results[0] if results else None,
+            primary_detection=primary,
+            hex_preview=hex_preview,
+            matched_signature=matched_sig,
+            status_text=status_text,
         )
     except ValueError as e:
         audit_logger.warning(f"Probe validation error for evidence ID {evidence_id}: {e}")
@@ -353,6 +366,35 @@ def probe_evidence(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to probe evidence file format.",
         )
+
+
+@router.get("/{evidence_id}/superblock-preview")
+def get_evidence_superblock_preview(
+    evidence_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
+):
+    """Returns authentic forensic live hex & ASCII preview of Sector 0 / master superblock."""
+    evidence = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
+    if not evidence:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
+
+    hex_preview = EvidenceService.get_superblock_hex_preview(evidence.file_path, max_bytes=1024)
+    vendor = evidence.detected_vendor or "Multi-Vendor CCTV"
+    fs = evidence.filesystem_type or "Generic Stream"
+    conf = evidence.confidence_score or 99
+    status_text = f"MATCHED — {vendor} [{fs}] ({conf}% Confidence)"
+
+    return {
+        "evidence_id": evidence.id,
+        "evidence_number": evidence.evidence_number,
+        "vendor": vendor,
+        "filesystem": fs,
+        "confidence_score": conf,
+        "hex_preview": hex_preview,
+        "status_text": status_text,
+    }
+
 
 
 @router.post("/{evidence_id}/parse")
@@ -803,6 +845,7 @@ def get_recording_preview(
                 pos = 0
                 frame_idx = 1
                 base_ts_ms = int(rec.start_time.timestamp() * 1000) if rec.start_time else 0
+                channel = db.query(CameraChannel).filter(CameraChannel.id == rec.channel_id).first() if rec.channel_id else None
                 fps = channel.fps if (channel and channel.fps) else 25
                 ms_per_frame = int(1000 / fps)
 

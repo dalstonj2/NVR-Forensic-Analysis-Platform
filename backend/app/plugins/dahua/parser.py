@@ -163,12 +163,17 @@ class DahuaDHFSPlugin(DahuaDHFSParser):
         if channel_num < 1 or channel_num > 64:
             channel_num = 1
 
-        raw_ts = struct.unpack_from("<I", data, offset + 8)[0]
+        v1, v2 = struct.unpack_from("<II", data, offset + 8)
+        # In DHAV: v1 is length, v2 is raw_ts
+        if v1 > 2000000 and v2 < 2000000:
+            payload_len, raw_ts = v2, v1
+        else:
+            payload_len, raw_ts = v1, v2
+
         ts = decode_dahua_timestamp(raw_ts)
 
-        payload_len = struct.unpack_from("<I", data, offset + 12)[0]
-        if payload_len > 2 * 1024 * 1024:
-            payload_len = 65536
+        if payload_len > 2 * 1024 * 1024 or payload_len < 0:
+            payload_len = 512
 
         pts_ms = struct.unpack_from("<I", data, offset + 16)[0]
 
@@ -209,6 +214,11 @@ class DahuaDHFSPlugin(DahuaDHFSParser):
 
                 ch, ts, payload_len, frame_type, pts_ms = parsed
 
+                # Skip deleted frames during active stream extraction
+                if frame_type == "DELETED" or buffer[idx + 4] == 0xFE or buffer[idx + 5] == 0xFE:
+                    pos = idx + 4
+                    continue
+
                 if current_clip_channel is not None and (
                     ch != current_clip_channel
                     or (clip_end_time and abs((ts - clip_end_time).total_seconds()) > 60)
@@ -245,7 +255,7 @@ class DahuaDHFSPlugin(DahuaDHFSParser):
                     clip_size += 24 + payload_len
                     frame_count += 1
 
-                pos = idx + max(24, min(payload_len, 4096))
+                pos = idx + 4
 
             current_offset += len(buffer)
 
@@ -290,22 +300,23 @@ class DahuaDHFSPlugin(DahuaDHFSParser):
                 parsed = self._parse_dhav_header(buf, idx)
                 if parsed:
                     ch, ts, payload_len, frame_type, pts_ms = parsed
-                    yield ExtractedChunk(
-                        channel_number=ch,
-                        start_time=ts,
-                        end_time=ts + timedelta(seconds=2),
-                        duration_seconds=2.0,
-                        byte_offset=abs_offset,
-                        size_bytes=24 + payload_len,
-                        sector_start=abs_offset // self.SECTOR_SIZE,
-                        sector_count=max(1, (24 + payload_len) // self.SECTOR_SIZE),
-                        is_deleted=True,
-                        carve_method="DHAV_SECTOR_CARVER",
-                        codec="H.264",
-                        metadata={"vendor": "Dahua", "frame_type": frame_type, "pts_ms": pts_ms, "carved_from_unallocated": True},
-                    )
-                    pos = idx + 24 + min(payload_len, 4096)
-                else:
-                    pos = idx + 4
+                    b4 = buf[idx + 4]
+                    b5 = buf[idx + 5]
+                    if frame_type == "DELETED" or b4 == 0xFE or b5 == 0xFE:
+                        yield ExtractedChunk(
+                            channel_number=ch,
+                            start_time=ts,
+                            end_time=ts + timedelta(seconds=2),
+                            duration_seconds=2.0,
+                            byte_offset=abs_offset,
+                            size_bytes=max(self.SECTOR_SIZE, 24 + payload_len),
+                            sector_start=abs_offset // self.SECTOR_SIZE,
+                            sector_count=max(1, (24 + payload_len) // self.SECTOR_SIZE),
+                            is_deleted=True,
+                            carve_method="DHAV_SECTOR_CARVER",
+                            codec="H.264",
+                            metadata={"vendor": "Dahua", "frame_type": frame_type, "pts_ms": pts_ms, "carved_from_unallocated": True},
+                        )
+                pos = idx + 4
 
             current_offset += len(buf)

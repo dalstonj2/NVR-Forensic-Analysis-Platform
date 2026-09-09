@@ -250,9 +250,10 @@ def generate_case_court_report(
     file_size_bytes = primary_ev.file_size_bytes if (primary_ev and primary_ev.file_size_bytes) else 0
     sha256_hash = primary_ev.sha256_hash if (primary_ev and primary_ev.sha256_hash) else "Awaiting Ingestion Hash"
     md5_hash = primary_ev.md5_hash if (primary_ev and primary_ev.md5_hash) else "N/A"
-    merkle_root = primary_ev.merkle_root if (primary_ev and primary_ev.merkle_root) else ""
+    merkle_root = getattr(primary_ev, "merkle_root", None) or getattr(primary_ev, "sha256_hash", "") or ""
     detected_vendor = primary_ev.detected_vendor if (primary_ev and primary_ev.detected_vendor) else "Multi-Vendor CCTV (DHFS/HIKFS/UNVFS)"
-    total_channels = len(channels) if channels else (primary_ev.total_channels if (primary_ev and primary_ev.total_channels) else 0)
+    total_channels = len(channels) if channels else (len(getattr(primary_ev, "channels", []) or []) if primary_ev else 0)
+    is_authentic = bool(primary_ev and (getattr(primary_ev, "is_write_blocked", False) or getattr(primary_ev, "is_read_only", False) or getattr(primary_ev, "integrity_verified", False)))
 
     report_data = ForensicReportData(
         case_number=case.case_number,
@@ -270,7 +271,7 @@ def generate_case_court_report(
         total_channels=total_channels,
         recovered_clips_count=len(carved_chunks),
         custody_events=custody_list,
-        tamper_status="VERIFIED_AUTHENTIC" if primary_ev and primary_ev.is_write_blocked else "STANDBY",
+        tamper_status="VERIFIED_AUTHENTIC" if is_authentic else "STANDBY",
     )
 
     generator = ForensicReportGenerator()

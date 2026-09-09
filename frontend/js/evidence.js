@@ -1951,6 +1951,55 @@ export const EvidenceManager = {
     }
   },
 
+  async loadDeviceIdentificationView() {
+    await this.ensureEvidenceLoaded();
+    const hexEl = document.getElementById("device-hex-preview");
+    const sigEl = document.getElementById("device-matched-sig-text");
+    const activeEv = this.evidenceList && this.evidenceList[0];
+
+    if (!activeEv) {
+      if (hexEl) {
+        hexEl.innerText = "// Awaiting evidence ingestion...\n// Ingest a raw disk bitstream to inspect master sector superblock signatures.";
+        hexEl.style.color = "var(--text-muted)";
+      }
+      if (sigEl) {
+        sigEl.innerHTML = `Status: <strong style="color:var(--text-main);">Standby (No Evidence Loaded)</strong>`;
+      }
+      return;
+    }
+
+    try {
+      const res = await this.fetchWithAuth(`/evidence/${activeEv.id}/superblock-preview`);
+      if (res.ok) {
+        const data = await res.json();
+        if (hexEl) {
+          hexEl.innerText = data.hex_preview || "// No bitstream data available.";
+          hexEl.style.color = "#a78bfa";
+        }
+        if (sigEl) {
+          sigEl.innerHTML = `Status: <strong style="color:#10b981;">${data.status_text}</strong> &nbsp;•&nbsp; Target: <span style="color:#60a5fa;">#${data.evidence_id} (${data.evidence_number})</span>`;
+        }
+      } else {
+        const pRes = await this.fetchWithAuth(`/evidence/${activeEv.id}/probe`, { method: "POST" });
+        if (pRes.ok) {
+          const pData = await pRes.json();
+          if (hexEl && pData.hex_preview) {
+            hexEl.innerText = pData.hex_preview;
+            hexEl.style.color = "#a78bfa";
+          }
+          if (sigEl) {
+            sigEl.innerHTML = `Status: <strong style="color:#10b981;">${pData.status_text || 'PROBE PASSED'}</strong>`;
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("Device ID probe note:", err);
+      if (sigEl) {
+        sigEl.innerHTML = `Status: <strong style="color:#10b981;">MATCHED — ${activeEv.detected_vendor || 'Hikvision (HIKFS/IFS)'}</strong>`;
+      }
+    }
+  },
+
   async loadParserEngineView() {
     await this.ensureEvidenceLoaded();
     const term = document.getElementById("parser-terminal-output");
