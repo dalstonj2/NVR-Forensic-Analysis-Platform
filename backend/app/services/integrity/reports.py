@@ -6,7 +6,7 @@ Generates publication-quality court reports with cryptographic QR code verificat
 import os
 import hmac
 import hashlib
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional
 from pathlib import Path
@@ -122,13 +122,15 @@ class ForensicReportGenerator:
 
         # 2. Case & Examiner Metadata Table
         seal = self.generate_hmac_seal(data)
-        report_time = data.created_at or datetime.now(timezone.utc)
+        ist_tz = timezone(timedelta(hours=5, minutes=30))
+        raw_time = data.created_at or datetime.now(timezone.utc)
+        report_time = raw_time.astimezone(ist_tz) if raw_time.tzinfo else raw_time.replace(tzinfo=timezone.utc).astimezone(ist_tz)
 
         case_table_data = [
             [Paragraph("<b>Case Number:</b>", body_style), Paragraph(data.case_number, body_style),
              Paragraph("<b>Seizure Memo No:</b>", body_style), Paragraph(data.seizure_memo_number, body_style)],
             [Paragraph("<b>Case Title:</b>", body_style), Paragraph(data.title, body_style),
-             Paragraph("<b>Date of Report:</b>", body_style), Paragraph(report_time.strftime("%Y-%m-%d %H:%M:%S UTC"), body_style)],
+             Paragraph("<b>Date of Report:</b>", body_style), Paragraph(report_time.strftime("%d-%m-%Y %H:%M:%S IST"), body_style)],
             [Paragraph("<b>Forensic Examiner:</b>", body_style), Paragraph(data.examiner_name, body_style),
              Paragraph("<b>Forensic Agency:</b>", body_style), Paragraph(data.examiner_agency, body_style)],
         ]
@@ -233,7 +235,9 @@ class ForensicReportGenerator:
         out.parent.mkdir(parents=True, exist_ok=True)
 
         seal = self.generate_hmac_seal(data)
-        report_time = data.created_at or datetime.now(timezone.utc)
+        ist_tz = timezone(timedelta(hours=5, minutes=30))
+        raw_time = data.created_at or datetime.now(timezone.utc)
+        report_time = raw_time.astimezone(ist_tz) if raw_time.tzinfo else raw_time.replace(tzinfo=timezone.utc).astimezone(ist_tz)
 
         html_content = f"""<!DOCTYPE html>
 <html lang="en">
@@ -259,7 +263,7 @@ class ForensicReportGenerator:
 
   <table>
     <tr><th>Case Number</th><td>{data.case_number}</td><th>Seizure Memo No</th><td>{data.seizure_memo_number}</td></tr>
-    <tr><th>Case Title</th><td>{data.title}</td><th>Date of Report</th><td>{report_time.strftime("%Y-%m-%d %H:%M:%S UTC")}</td></tr>
+    <tr><th>Case Title</th><td>{data.title}</td><th>Date of Report</th><td>{report_time.strftime("%d-%m-%Y %H:%M:%S IST")}</td></tr>
     <tr><th>Forensic Examiner</th><td>{data.examiner_name}</td><th>Agency</th><td>{data.examiner_agency}</td></tr>
   </table>
 

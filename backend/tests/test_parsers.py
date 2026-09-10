@@ -65,3 +65,20 @@ def test_hikvision_parser_identification_and_extraction():
         f.seek(0)
         active_chunks = list(parser.extract_recordings(f, file_size))
         assert len(active_chunks) > 0
+
+
+def test_probe_upload_endpoint(client, auth_headers):
+    sample_file = SAMPLE_DIR / "sample_hikvision_hikfs.raw"
+    assert sample_file.exists()
+    with open(sample_file, "rb") as f:
+        response = client.post(
+            "/api/v1/parsers/probe-upload",
+            files={"file": ("sample_hikvision_hikfs.raw", f, "application/octet-stream")},
+            headers=auth_headers
+        )
+    assert response.status_code == 200
+    data = response.json()
+    assert isinstance(data, list)
+    assert len(data) > 0
+    assert data[0]["vendor_name"] == "Hikvision (HIKFS/IFS)"
+

@@ -29,7 +29,7 @@ class App {
   setupClock() {
     const update = () => {
       const now = new Date();
-      const str = now.toISOString().replace('T', ' ').substring(0, 19) + " UTC";
+      const str = window.formatIndianDateTime ? window.formatIndianDateTime(now) : now.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + " IST";
       document.querySelectorAll("#live-utc-clock, #topbar-live-clock").forEach(el => {
         el.innerText = str;
       });
@@ -358,7 +358,7 @@ class App {
                     <div class="activity-content">
                       <span class="activity-title">${log.action.replace(/_/g, ' ')}</span>
                       <p style="font-size:11.5px; color:var(--text-secondary);">${log.details}</p>
-                      <span class="activity-meta">${log.timestamp.substring(11, 19)} UTC • ${log.actor}</span>
+                      <span class="activity-meta">${window.formatIndianDateTime ? window.formatIndianDateTime(log.timestamp) : log.timestamp} • ${log.actor}</span>
                     </div>
                   </div>
                 `).join('')}
@@ -439,7 +439,7 @@ class App {
 
               <div class="form-row">
                 <div class="form-group">
-                  <label class="form-label">Incident Date & Time (UTC) <span class="required-star">*</span></label>
+                  <label class="form-label">Incident Date & Time (IST / Indian Format) <span class="required-star">*</span></label>
                   <input type="datetime-local" class="form-control" value="2026-08-25T02:30" required />
                 </div>
                 <div class="form-group">
@@ -1128,7 +1128,7 @@ class App {
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
               Extracted Surveillance Video Catalog
             </h1>
-            <p class="screen-description">Complete inventory of active and carved surveillance recordings with dual original/UTC normalized timestamps.</p>
+            <p class="screen-description">Complete inventory of active and carved surveillance recordings with dual original/IST normalized timestamps.</p>
           </div>
           <div class="screen-actions">
             <button class="btn btn-secondary" id="btn-open-timeline-from-rec">
@@ -1244,7 +1244,7 @@ class App {
       }
 
       return dataList.map(rec => {
-        const sTime = rec.start_time ? new Date(rec.start_time).toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--';
+        const sTime = rec.start_time ? (window.formatIndianDateTime ? window.formatIndianDateTime(rec.start_time) : rec.start_time) : '--';
         const durationStr = rec.duration_seconds ? `${Math.floor(rec.duration_seconds / 60)}m ${Math.floor(rec.duration_seconds % 60)}s` : '--';
         const chName = rec.channel_name || channelMap.get(rec.channel_id) || `Channel ${rec.channel_id || 1}`;
         const lba = rec.sector_start !== undefined && rec.sector_start !== null ? `LBA ${rec.sector_start.toLocaleString()}` : `Offset: ${rec.byte_offset}`;
@@ -1285,7 +1285,7 @@ class App {
             <th>ID</th>
             <th>Camera / Channel</th>
             <th>Original DVR Time</th>
-            <th>Normalized UTC Time</th>
+            <th>Normalized IST Time</th>
             <th>Duration</th>
             <th>Codec</th>
             <th>Sector Offset (LBA)</th>
@@ -1351,8 +1351,8 @@ class App {
           preview = await API.getRecordingPreview(evId, recId).catch(() => null);
         } catch (err) {}
 
-        const sTime = rec.start_time ? new Date(rec.start_time).toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--';
-        const eTime = rec.end_time ? new Date(rec.end_time).toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--';
+        const sTime = rec.start_time ? (window.formatIndianDateTime ? window.formatIndianDateTime(rec.start_time) : rec.start_time) : '--';
+        const eTime = rec.end_time ? (window.formatIndianDateTime ? window.formatIndianDateTime(rec.end_time) : rec.end_time) : '--';
         const streamUrl = API.getRecordingStreamUrl(evId, recId);
         const downloadUrl = API.getRecordingDownloadUrl(evId, recId);
 
@@ -1378,12 +1378,12 @@ class App {
             <!-- TIME & DURATION -->
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
               <div style="background:var(--bg-app); padding:10px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
-                <span style="font-size:10.5px; color:var(--text-muted); display:block;">NORMALIZED UTC START</span>
-                <span class="mono-cell" style="font-size:12px; font-weight:600;">${sTime}</span>
+                <span style="font-size:10.5px; color:var(--text-muted); display:block;">NORMALIZED IST START</span>
+                <strong class="mono-cell" style="color:var(--text-main);">${sTime}</strong>
               </div>
               <div style="background:var(--bg-app); padding:10px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
-                <span style="font-size:10.5px; color:var(--text-muted); display:block;">NORMALIZED UTC END</span>
-                <span class="mono-cell" style="font-size:12px; font-weight:600;">${eTime}</span>
+                <span style="font-size:10.5px; color:var(--text-muted); display:block;">NORMALIZED IST END</span>
+                <strong class="mono-cell" style="color:var(--text-main);">${eTime}</strong>
               </div>
             </div>
 
@@ -1520,10 +1520,10 @@ class App {
           </div>
           <div style="display:flex; gap:8px;">
             <button class="primary-action-pill-btn" id="btn-start-parallel-carve" style="padding:6px 14px; font-size:11.5px;" onclick="window.triggerParallelCarve ? window.triggerParallelCarve() : alert('Carver initializing...')">
-              ⚡ Start Multi-Core Carve (>350 MB/s)
+              🔍 Start Multi-Core Carve (>350 MB/s)
             </button>
             <button class="pill-action-tag" id="btn-start-quick-triage" style="background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.3); font-size:11.5px;" onclick="window.triggerQuickTriage ? window.triggerQuickTriage() : alert('Triage initializing...')">
-              ⚡ On-Scene Quick 24h Triage
+              ⏱️ On-Scene Quick 24h Triage
             </button>
           </div>
         </div>
@@ -1623,7 +1623,7 @@ class App {
                   <th>Carve Method</th>
                   <th>Confidence</th>
                   <th>Inferred Channel</th>
-                  <th>Time Span (UTC)</th>
+                  <th>Time Span (IST)</th>
                   <th>Examiner Decision</th>
                   <th>Actions</th>
                 </tr>
@@ -1632,7 +1632,7 @@ class App {
                 <tr>
                   <td colspan="8" style="text-align:center; padding:36px; color:var(--text-muted);">
                     <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Carved Video Candidates</div>
-                    <div style="font-size:11px;">Select a target evidence handle and click <strong>⚡ Start Multi-Core Carve</strong> to scan unallocated sectors.</div>
+                    <div style="font-size:11px;">Select a target evidence handle and click <strong>🔍 Start Multi-Core Carve</strong> to scan unallocated sectors.</div>
                   </td>
                 </tr>
               </tbody>
@@ -1647,6 +1647,9 @@ class App {
     }
   }
 
+  /* -------------------------------------------------------------------------- */
+  /* 11. ASSISTED AI & OLLAMA ANOMALY REVIEW SCREEN                             */
+  /* -------------------------------------------------------------------------- */
   /* -------------------------------------------------------------------------- */
   /* 11. ASSISTED AI & OLLAMA ANOMALY REVIEW SCREEN                             */
   /* -------------------------------------------------------------------------- */
@@ -1671,9 +1674,9 @@ class App {
           <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px;">
             <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px; flex:1;">
               <div>
-                <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px; font-weight:600;">EVIDENCE CASE / SAMPLE</label>
+                <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px; font-weight:600;">INGESTED EVIDENCE ITEM</label>
                 <select id="select-anomaly-sample" class="custom-input-field" style="padding:7px 12px; min-width:280px; background:var(--bg-app); border:1px solid var(--border-card);">
-                  <option value="0">Loading synthetic samples...</option>
+                  <option value="">No ingested evidence available (Ingest evidence or create a case first)</option>
                 </select>
               </div>
 
@@ -1742,7 +1745,8 @@ class App {
 
             <div id="anomalies-list-container" style="display:flex; flex-direction:column; gap:10px; max-height:560px; overflow-y:auto; padding-right:4px;">
               <div style="padding:28px; text-align:center; color:var(--text-muted); border:1px dashed var(--border-card); border-radius:var(--radius-md);">
-                Select a case sample or evidence item and click <strong>"Run AI Anomaly Review"</strong> to generate the live audit.
+                <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Ingested Evidence Selected</div>
+                <div style="font-size:11px;">Select an ingested evidence item above and click <strong>"Run AI Anomaly Review"</strong> to generate the live audit.</div>
               </div>
             </div>
           </div>
@@ -1759,7 +1763,7 @@ class App {
             </div>
 
             <div id="report-view-container" style="background:var(--bg-app); border:1px solid var(--border-subtle); border-radius:var(--radius-md); padding:16px; font-family:var(--font-mono); font-size:11.5px; line-height:1.6; max-height:560px; overflow-y:auto; color:var(--text-main); white-space:pre-wrap;">
-Click "Run AI Anomaly Review" to generate report.
+Select an ingested evidence item and click "Run AI Anomaly Review" to generate report.
             </div>
           </div>
         </div>
@@ -1798,23 +1802,42 @@ Click "Run AI Anomaly Review" to generate report.
       statusBadge.innerText = "● LOCAL OLLAMA STANDBY";
     }
 
-    // 2. Load Synthetic Forensic Samples
+    // 2. Load Ingested Evidence Items from Database
     try {
-      const samples = await API.getAnomalySamples();
-      if (sampleSelect && Array.isArray(samples)) {
-        sampleSelect.innerHTML = samples.map((s, idx) => `
-          <option value="${idx}">
-            Sample ${idx + 1}: ${s.case_id} (${s.vendor} - ${s.anomaly_count} Anomalies)
+      const evidenceList = await API.request("/evidence/");
+      if (sampleSelect && Array.isArray(evidenceList) && evidenceList.length > 0) {
+        sampleSelect.innerHTML = evidenceList.map((ev) => `
+          <option value="${ev.id}">
+            EVD-${ev.evidence_number || ev.id} - ${ev.detected_vendor || 'Unknown Vendor'} (${ev.filesystem_type || 'Raw'})
           </option>
         `).join("");
+      } else if (sampleSelect) {
+        sampleSelect.innerHTML = `<option value="">No ingested evidence available (Ingest evidence or create a case first)</option>`;
+        const anomaliesContainer = document.getElementById("anomalies-list-container");
+        if (anomaliesContainer) {
+          anomaliesContainer.innerHTML = `
+            <div style="padding:28px; text-align:center; color:var(--text-muted); border:1px dashed var(--border-card); border-radius:var(--radius-md);">
+              <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Ingested Evidence Available</div>
+              <div style="font-size:11px;">Create a forensic case and ingest an evidence disk image first to run AI Anomaly Review.</div>
+            </div>
+          `;
+        }
       }
     } catch (e) {
-      console.warn("Failed to load synthetic samples:", e);
+      console.warn("Failed to load evidence items:", e);
+      if (sampleSelect) {
+        sampleSelect.innerHTML = `<option value="">No ingested evidence available (Ingest evidence or create a case first)</option>`;
+      }
     }
 
     // 3. Run Anomaly Review Action
     const executeReview = async () => {
-      const sampleIdx = parseInt(sampleSelect?.value || "0");
+      const evidenceId = sampleSelect?.value;
+      if (!evidenceId) {
+        UI.showToast("No ingested evidence selected. Please ingest evidence under a Case first.", "warning");
+        return;
+      }
+
       const modelName = modelInput?.value.trim() || "llama3.2";
       const useOllama = useOllamaToggle?.checked ?? true;
 
@@ -1825,11 +1848,7 @@ Click "Run AI Anomaly Review" to generate report.
       `;
 
       try {
-        const res = await API.generateAnomalyReport({
-          sample_index: sampleIdx,
-          model: modelName,
-          use_ollama: useOllama,
-        });
+        const res = await API.evaluateEvidenceAnomalies(evidenceId, modelName, useOllama);
 
         activeReportData = res;
 
@@ -1873,7 +1892,7 @@ Click "Run AI Anomaly Review" to generate report.
 
       } catch (err) {
         console.error("Anomaly Review Failed:", err);
-        alert(`Anomaly Review Failed: ${err.message}`);
+        UI.showToast(`Anomaly Review Failed: ${err.message}`, "error");
       } finally {
         runBtn.disabled = false;
         runBtn.innerHTML = `
@@ -1936,12 +1955,9 @@ Click "Run AI Anomaly Review" to generate report.
       const text = document.getElementById("report-view-container")?.innerText;
       if (text) {
         navigator.clipboard.writeText(text);
-        alert("Forensic Report copied to clipboard!");
+        UI.showToast("Forensic Report copied to clipboard!", "success");
       }
     });
-
-    // Run automatically on first view load
-    setTimeout(executeReview, 300);
   }
 
 
@@ -1973,7 +1989,7 @@ Click "Run AI Anomaly Review" to generate report.
               <thead>
                 <tr>
                   <th>Audit ID</th>
-                  <th>Timestamp (UTC)</th>
+                  <th>Timestamp (IST)</th>
                   <th>Actor / Examiner</th>
                   <th>Action</th>
                   <th>Evidence Reference</th>
@@ -2168,7 +2184,8 @@ Click "Run AI Anomaly Review" to generate report.
           <div class="form-group">
             <label class="form-label">Court-Admissible Timezone Standard</label>
             <select class="form-control">
-              <option value="UTC">Coordinated Universal Time (UTC) — Recommended</option>
+              <option value="IST" selected>Indian Standard Time (IST, UTC+05:30) — Standard</option>
+              <option value="UTC">Coordinated Universal Time (UTC)</option>
               <option value="LOCAL">Local Device Station Time</option>
             </select>
           </div>

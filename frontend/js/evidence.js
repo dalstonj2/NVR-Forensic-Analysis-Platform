@@ -274,8 +274,9 @@ export const EvidenceManager = {
     if (pathInput) {
       pathInput.value = "Resolving full path...";
       let resolved = "";
+      const filePathToResolve = file.path || file.name;
       try {
-        const res = await this.fetchWithAuth(`/evidence/resolve-path?filename=${encodeURIComponent(file.name)}`);
+        const res = await this.fetchWithAuth(`/evidence/resolve-path?filename=${encodeURIComponent(filePathToResolve)}`);
         if (res.ok) {
           const data = await res.json();
           if (data.resolved_path && data.exists) {
@@ -290,7 +291,7 @@ export const EvidenceManager = {
       }
 
       if (!resolved) {
-        resolved = file.name;
+        resolved = file.path || file.name;
         pathInput.value = resolved;
         this.selectedBrowserFileExistsOnServer = false;
         this.showToast(`📁 Local file selected for direct ingestion: ${file.name}`);
@@ -298,18 +299,35 @@ export const EvidenceManager = {
 
       // Proactively probe vendor & filesystem format
       try {
-        const probeRes = await this.fetchWithAuth(`/parsers/probe-file?file_path=${encodeURIComponent(resolved)}`);
-        if (probeRes.ok) {
-          const detections = await probeRes.json();
-          if (detections && detections.length > 0) {
-            const top = detections[0];
-            this.showToast(`🔍 Detected: ${top.vendor_name} [${top.filesystem_type}] (${top.confidence_score}%)`, "success");
-            const vendorBadge = document.getElementById("toolbar-vendor-badge");
-            if (vendorBadge) vendorBadge.innerText = top.vendor_name;
-            const notesEl = document.getElementById("input-evidence-notes");
-            if (notesEl && !notesEl.value) {
-              notesEl.value = `Detected Format: ${top.vendor_name} [${top.filesystem_type}] (Confidence: ${top.confidence_score}%, Sig: ${top.matched_signature || 'N/A'})`;
-            }
+        let detections = [];
+        if (this.selectedBrowserFileExistsOnServer) {
+          const probeRes = await this.fetchWithAuth(`/parsers/probe-file?file_path=${encodeURIComponent(resolved)}`);
+          if (probeRes.ok) {
+            detections = await probeRes.json();
+          }
+        } else if (file) {
+          // Probe uploaded file header (slice up to 10MB for fast signature probe)
+          const probeChunk = file.slice(0, 10 * 1024 * 1024);
+          const probeFileObj = new File([probeChunk], file.name, { type: file.type });
+          const formData = new FormData();
+          formData.append("file", probeFileObj);
+          const probeRes = await this.fetchWithAuth(`/parsers/probe-upload`, {
+            method: "POST",
+            body: formData
+          });
+          if (probeRes.ok) {
+            detections = await probeRes.json();
+          }
+        }
+
+        if (detections && detections.length > 0) {
+          const top = detections[0];
+          this.showToast(`🔍 Detected: ${top.vendor_name} [${top.filesystem_type}] (${top.confidence_score}%)`, "success");
+          const vendorBadge = document.getElementById("toolbar-vendor-badge");
+          if (vendorBadge) vendorBadge.innerText = top.vendor_name;
+          const notesEl = document.getElementById("input-evidence-notes");
+          if (notesEl && !notesEl.value) {
+            notesEl.value = `Detected Format: ${top.vendor_name} [${top.filesystem_type}] (Confidence: ${top.confidence_score}%, Sig: ${top.matched_signature || 'N/A'})`;
           }
         }
       } catch (pErr) {
@@ -452,7 +470,7 @@ export const EvidenceManager = {
   },
 
   async deleteCase(caseId, caseNumber) {
-    const confirmDelete = confirm(`⚠️ WARNING: Are you sure you want to permanently delete Case #${caseId} (${caseNumber})?\n\nThis will remove the case record, all child evidence bitstreams, and associated channels from the workspace.`);
+    const confirmDelete = confirm(`⚠️ WARNING: Are you sure you want to permanently delete Case #${caseId} (${caseNumber})?\n\nThis will remove the case record, all associated evidence items, disk images, and camera channels from the workspace.`);
     if (!confirmDelete) return;
 
     try {
@@ -474,13 +492,65 @@ export const EvidenceManager = {
         this.selectCase(first.id, first.case_number, first.title);
       } else {
         this.activeCaseId = null;
+        this.activeCaseNumber = null;
         this.evidenceList = [];
         this.loadCaseEvidence(0);
+
+        // Reset active case input display
+        const activeCaseInput = document.getElementById("input-active-case");
+        if (activeCaseInput) {
+          activeCaseInput.value = "No Active Case (Create or Select a Case)";
+        }
+        const caseIdInput = document.getElementById("input-evidence-case-id");
+        if (caseIdInput) {
+          caseIdInput.value = "";
+        }
       }
+      this.syncAiReviewDropdown();
       await this.loadAuditLogs();
     } catch (err) {
       console.error("Delete case error:", err);
       alert(`❌ Error deleting case: ${err.message}`);
+    }
+  },
+
+  syncAiReviewDropdown() {
+    const staticSelect = document.getElementById("static-select-sample");
+    const appSelect = document.getElementById("select-anomaly-sample");
+    const staticEvIdInput = document.getElementById("static-evidence-id-input");
+    const staticAnomList = document.getElementById("static-anomalies-list");
+    const staticReportOutput = document.getElementById("static-report-output");
+    const staticReportStatus = document.getElementById("static-report-status");
+
+    if (this.evidenceList && this.evidenceList.length > 0) {
+      const optionsHtml = this.evidenceList.map(ev => `
+        <option value="${ev.id}">
+          EVD-${ev.evidence_number || ev.id}: ${ev.detected_vendor || 'Unknown Vendor'} (${ev.filesystem_type || 'Raw'})
+        </option>
+      `).join("");
+
+      if (staticSelect) staticSelect.innerHTML = optionsHtml;
+      if (appSelect) appSelect.innerHTML = optionsHtml;
+      if (staticEvIdInput) staticEvIdInput.value = this.evidenceList[0].id;
+    } else {
+      const emptyHtml = `<option value="">No ingested evidence available (Ingest evidence or create a case first)</option>`;
+      if (staticSelect) staticSelect.innerHTML = emptyHtml;
+      if (appSelect) appSelect.innerHTML = emptyHtml;
+      if (staticEvIdInput) staticEvIdInput.value = "";
+
+      if (staticAnomList) {
+        staticAnomList.innerHTML = `
+          <div style="padding:16px; text-align:center; color:var(--text-muted); border:1px dashed var(--border-card); border-radius:4px; font-size:11.5px;">
+            No ingested evidence available. Create a case and ingest evidence to run AI Anomaly Review.
+          </div>
+        `;
+      }
+      if (staticReportOutput) {
+        staticReportOutput.innerText = "No ingested evidence selected. Create a case and ingest evidence to run AI Anomaly Review.";
+      }
+      if (staticReportStatus) {
+        staticReportStatus.innerText = "STANDBY";
+      }
     }
   },
 
@@ -610,6 +680,7 @@ export const EvidenceManager = {
           </td>
         </tr>
       `;
+      this.syncAiReviewDropdown();
       return;
     }
 
@@ -624,6 +695,8 @@ export const EvidenceManager = {
       console.warn("Could not fetch case evidence from API:", err);
       this.evidenceList = [];
     }
+
+    this.syncAiReviewDropdown();
 
     if (!this.evidenceList || this.evidenceList.length === 0) {
       listBody.innerHTML = `
@@ -769,7 +842,7 @@ export const EvidenceManager = {
           </div>
           <div class="detail-item-box">
             <span class="detail-item-label">Ingested Timestamp</span>
-            <span class="detail-item-value">${ev.ingested_at ? new Date(ev.ingested_at).toUTCString() : "—"}</span>
+            <span class="detail-item-value">${ev.ingested_at ? (window.formatIndianDateTime ? window.formatIndianDateTime(ev.ingested_at) : ev.ingested_at) : "—"}</span>
           </div>
         </div>
 
@@ -801,7 +874,7 @@ export const EvidenceManager = {
             🔍 Auto-Probe Vendor Filesystem
           </button>
           <button class="dropzone-file-btn" style="color:var(--accent-amber); border-color:rgba(245,158,11,0.4);" onclick="EvidenceManager.carveEvidence(${ev.id}, '${ev.file_path}')">
-            ⚡ Launch Multi-Core Carver (>350 MB/s)
+            🔍 Launch Multi-Core Carver (>350 MB/s)
           </button>
           <button class="dropzone-file-btn" style="color:var(--accent-cyan); border-color:rgba(6,182,212,0.4);" onclick="EvidenceManager.scanEntropy('${ev.file_path}')">
             📊 Shannon Entropy Scan
@@ -867,7 +940,7 @@ export const EvidenceManager = {
         }
 
         listBody.innerHTML = logs.map(log => {
-          const timestamp = log.timestamp ? new Date(log.timestamp).toUTCString() : "—";
+          const timestamp = log.timestamp ? (window.formatIndianDateTime ? window.formatIndianDateTime(log.timestamp) : log.timestamp) : "—";
           const actionBadge = this.getActionBadge(log.action);
           const target = log.evidence_id ? `Evidence #${log.evidence_id}` : `Case #${log.case_id}`;
           const sigPreview = log.row_hmac ? `${log.row_hmac.substring(0, 12)}...` : 'HMAC-SEALED';
@@ -935,7 +1008,7 @@ export const EvidenceManager = {
   getActionBadge(action) {
     const act = (action || "LOG").toUpperCase();
     if (act.includes("CREATE_CASE") || act.includes("INIT")) {
-      return `<span class="badge-pill badge-emerald" style="font-size:10px;">⚡ ${act}</span>`;
+      return `<span class="badge-pill badge-emerald" style="font-size:10px;">✓ ${act}</span>`;
     }
     if (act.includes("INGEST")) {
       return `<span class="badge-pill badge-cyan" style="font-size:10px;">📥 ${act}</span>`;
@@ -1735,7 +1808,7 @@ export const EvidenceManager = {
       startBtn.style.background = "linear-gradient(135deg, #6366f1, #06b6d4)";
       startBtn.style.color = "#fff";
       startBtn.style.cursor = "pointer";
-      startBtn.innerHTML = `<span>⚡ Start Bit-Stream Imaging (${dev.device_path})</span>`;
+      startBtn.innerHTML = `<span>💽 Start Bit-Stream Imaging (${dev.device_path})</span>`;
     }
 
     this.showToast(`Selected drive: ${dev.device_path}`);
@@ -2175,7 +2248,7 @@ export const EvidenceManager = {
         <button class="pill-action-tag ${isDelActive ? 'active' : ''}" 
           style="${isDelActive ? 'background:#ef4444; color:#fff; border-color:#ef4444;' : 'color:#f87171; border-color:rgba(239,68,68,0.35);'}"
           onclick="window.EvidenceManager.filterRecordings('status', 'deleted')">
-          ⚡ Deleted / Carved Only (${deletedCount})
+          🔍 Deleted / Carved Only (${deletedCount})
         </button>
         <button class="pill-action-tag ${isIntactActive ? 'active' : ''}" 
           style="${isIntactActive ? 'background:#10b981; color:#fff; border-color:#10b981;' : 'color:#34d399; border-color:rgba(16,185,129,0.35);'}"
@@ -2229,7 +2302,7 @@ export const EvidenceManager = {
     }
 
     tbody.innerHTML = filtered.map(rec => {
-      const sTime = rec.start_time ? new Date(rec.start_time).toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--';
+      const sTime = rec.start_time ? (window.formatIndianDateTime ? window.formatIndianDateTime(rec.start_time) : rec.start_time) : '--';
       const durationStr = rec.duration_seconds ? `${Math.floor(rec.duration_seconds / 60)}m ${Math.floor(rec.duration_seconds % 60)}s` : '--';
       const chName = channelMap.get(rec.channel_id) || `Channel ${rec.channel_id || 1}`;
       const lba = rec.sector_start !== undefined && rec.sector_start !== null ? `LBA ${rec.sector_start.toLocaleString()}` : `Offset: ${rec.byte_offset}`;
@@ -2316,8 +2389,8 @@ export const EvidenceManager = {
     }
 
     const rec = previewData || this.recordingsList.find(r => r.id === recordingId) || { id: recordingId, evidence_id: evidenceId };
-    const sTime = rec.start_time ? new Date(rec.start_time).toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--';
-    const eTime = rec.end_time ? new Date(rec.end_time).toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--';
+    const sTime = rec.start_time ? (window.formatIndianDateTime ? window.formatIndianDateTime(rec.start_time) : rec.start_time) : '--';
+    const eTime = rec.end_time ? (window.formatIndianDateTime ? window.formatIndianDateTime(rec.end_time) : rec.end_time) : '--';
     const token = localStorage.getItem("forensics_token") || "";
     const tokenParam = token ? `token=${encodeURIComponent(token)}` : "";
     const playableMp4Url = `/api/v1/evidence/${evidenceId}/recordings/${recordingId}/playable.mp4${tokenParam ? '?' + tokenParam : ''}`;
@@ -2438,7 +2511,7 @@ export const EvidenceManager = {
 
             <!-- HUD Readout -->
             <div style="display:flex; justify-content:space-between; align-items:center; padding-top:6px; border-top:1px solid var(--border-subtle); font-family:var(--font-mono); font-size:11px;">
-              <span id="rec-hud-timecode" style="color:var(--text-main);">UTC ${sTime}</span>
+              <span id="rec-hud-timecode" style="color:var(--text-main);">IST ${sTime}</span>
               <span id="rec-hud-lba" style="color:var(--text-muted);">LBA: ${(rec.sector_start || 0).toLocaleString()} • Offset: ${(rec.byte_offset || 0).toLocaleString()}</span>
               <span id="rec-hud-nal" style="color:var(--accent-cyan);">${rec.codec || 'H.264'} Stream</span>
             </div>
@@ -2523,11 +2596,11 @@ export const EvidenceManager = {
         <div id="rec-tab-meta" class="rec-tab-panel" style="display:none; flex-direction:column; gap:12px;">
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
             <div style="background:var(--bg-app); padding:10px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
-              <span style="font-size:10.5px; color:var(--text-muted); display:block;">UTC START TIME</span>
+              <span style="font-size:10.5px; color:var(--text-muted); display:block;">IST START TIME</span>
               <span class="mono-cell" style="font-size:12px; font-weight:600;">${sTime}</span>
             </div>
             <div style="background:var(--bg-app); padding:10px; border-radius:var(--radius-md); border:1px solid var(--border-subtle);">
-              <span style="font-size:10.5px; color:var(--text-muted); display:block;">UTC END TIME</span>
+              <span style="font-size:10.5px; color:var(--text-muted); display:block;">IST END TIME</span>
               <span class="mono-cell" style="font-size:12px; font-weight:600;">${eTime}</span>
             </div>
           </div>
@@ -2619,7 +2692,7 @@ export const EvidenceManager = {
       const nal = gopList[frameIdx] || {};
       const frameTsMs = nal.pts_ms || (baseTs + frameIdx * msPerFrame);
       const dateObj = new Date(frameTsMs);
-      const timeStr = !isNaN(dateObj.getTime()) ? dateObj.toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--:--:-- UTC';
+      const timeStr = !isNaN(dateObj.getTime()) ? (window.formatIndianDateTime ? window.formatIndianDateTime(dateObj) : dateObj.toLocaleString('en-IN')) : '--:--:-- IST';
       const frameLba = nal.lba_sector || ((rec.sector_start || 0) + frameIdx);
       const frameOffset = nal.offset || ((rec.byte_offset || 0) + frameIdx * 512);
       const isKeyframe = nal.category === 'KEYFRAME_PARAM' || nal.category === 'I_FRAME' || (frameIdx % 4 === 0);
@@ -2716,7 +2789,7 @@ export const EvidenceManager = {
           const currentLba = (rec.sector_start || 0) + Math.floor(pct * (rec.sector_count || totalFrames));
           const frameIndex = Math.min(totalFrames - 1, Math.floor(pct * totalFrames));
           const d = new Date(baseTs + (cur * 1000));
-          const timeStr = !isNaN(d.getTime()) ? d.toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--:--:-- UTC';
+          const timeStr = !isNaN(d.getTime()) ? (window.formatIndianDateTime ? window.formatIndianDateTime(d) : d.toLocaleString('en-IN')) : '--:--:-- IST';
 
           if (currFrameEl) currFrameEl.innerText = `F# ${frameIndex + 1}`;
           if (scrubber) scrubber.value = frameIndex;
@@ -3015,7 +3088,7 @@ export const EvidenceManager = {
       tbody.innerHTML = `
         <tr>
           <td colspan="8" style="text-align:center; padding:36px; color:var(--text-muted);">
-            <div style="font-size:14px; font-weight:600; color:#60a5fa; margin-bottom:6px;">⚡ Multi-Core Parallel Carver Scanning (${chunkMb}MB Chunks / ${overlapKb}KB Overlap)...</div>
+            <div style="font-size:14px; font-weight:600; color:#60a5fa; margin-bottom:6px;">⚙️ Multi-Core Parallel Carver Scanning (${chunkMb}MB Chunks / ${overlapKb}KB Overlap)...</div>
             <div style="font-size:11.5px; color:var(--text-muted);">Distributing raw disk blocks across ${workers} CPU workers with sliding boundary windows.</div>
           </td>
         </tr>
@@ -3069,7 +3142,7 @@ export const EvidenceManager = {
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.innerText = "⚡ Start Multi-Core Carve (>350 MB/s)";
+        btn.innerText = "🔍 Start Multi-Core Carve (>350 MB/s)";
       }
     }
   },
@@ -3154,7 +3227,7 @@ export const EvidenceManager = {
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.innerText = "⚡ On-Scene Quick 24h Triage";
+        btn.innerText = "⏱️ On-Scene Quick 24h Triage";
       }
     }
   },
@@ -3168,7 +3241,7 @@ export const EvidenceManager = {
         <tr>
           <td colspan="8" style="text-align:center; padding:36px; color:var(--text-muted);">
             <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Carved Video Candidates Recovered</div>
-            <div style="font-size:11px;">Select a target evidence image and click <strong>⚡ Start Multi-Core Carve</strong>.</div>
+            <div style="font-size:11px;">Select a target evidence image and click <strong>🔍 Start Multi-Core Carve</strong>.</div>
           </td>
         </tr>
       `;

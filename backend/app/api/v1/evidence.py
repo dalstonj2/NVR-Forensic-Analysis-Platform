@@ -36,7 +36,14 @@ def resolve_evidence_path(
     current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
 ):
     """Searches whitelist evidence directories and returns the resolved absolute path of the file."""
-    name = Path(filename).name
+    raw_str = filename.strip()
+    raw = Path(raw_str)
+
+    # Check if raw path exists directly on disk
+    if raw.exists() and raw.is_file():
+        return {"resolved_path": str(raw.resolve()), "exists": True, "size_bytes": raw.stat().st_size}
+
+    name = raw.name
     # Search allowed evidence directories
     for search_dir in settings.ALLOWED_EVIDENCE_DIRS:
         if not search_dir.exists():
@@ -51,12 +58,21 @@ def resolve_evidence_path(
         except Exception:
             pass
 
-    # Fallback to sample_evidence directory
-    fallback = settings.BASE_DIR / "sample_evidence" / name
-    if fallback.exists():
-        return {"resolved_path": str(fallback.resolve()), "exists": True, "size_bytes": fallback.stat().st_size}
+    # Search workspace BASE_DIR, sample_evidence, and DATA_DIR
+    for search_dir in [settings.BASE_DIR, settings.BASE_DIR / "sample_evidence", settings.DATA_DIR]:
+        if not search_dir.exists():
+            continue
+        direct = search_dir / name
+        if direct.exists() and direct.is_file():
+            return {"resolved_path": str(direct.resolve()), "exists": True, "size_bytes": direct.stat().st_size}
+        try:
+            for found in search_dir.rglob(name):
+                if found.is_file():
+                    return {"resolved_path": str(found.resolve()), "exists": True, "size_bytes": found.stat().st_size}
+        except Exception:
+            pass
 
-    return {"resolved_path": str(Path(filename).resolve()), "exists": False, "size_bytes": 0}
+    return {"resolved_path": str(raw.resolve()), "exists": False, "size_bytes": 0}
 
 
 @router.post("/ingest", response_model=EvidenceResponse, status_code=status.HTTP_201_CREATED)

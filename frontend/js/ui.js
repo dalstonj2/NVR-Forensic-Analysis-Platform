@@ -113,5 +113,62 @@ export const UI = {
         if (callback) callback(btn.dataset.tab);
       });
     });
+  },
+
+  /**
+   * Formats a date/timestamp in Indian Standard Time (IST - Asia/Kolkata) with Indian format (DD/MM/YYYY, hh:mm:ss A IST).
+   */
+  formatIndianDateTime(dateVal) {
+    if (!dateVal) return "—";
+    const dateObj = typeof dateVal === "string" || typeof dateVal === "number" ? new Date(dateVal) : dateVal;
+    if (isNaN(dateObj.getTime())) return "—";
+
+    const dateStr = dateObj.toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric"
+    });
+    const timeStr = dateObj.toLocaleTimeString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true
+    });
+    return `${dateStr}, ${timeStr} IST`;
+  },
+
+  formatIndianDate(dateVal) {
+    if (!dateVal) return "—";
+    const dateObj = typeof dateVal === "string" || typeof dateVal === "number" ? new Date(dateVal) : dateVal;
+    if (isNaN(dateObj.getTime())) return "—";
+
+    return dateObj.toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric"
+    });
+  },
+
+  formatIndianTime(dateVal) {
+    if (!dateVal) return "--:--:--";
+    const dateObj = typeof dateVal === "string" || typeof dateVal === "number" ? new Date(dateVal) : dateVal;
+    if (isNaN(dateObj.getTime())) return "--:--:--";
+
+    return dateObj.toLocaleTimeString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true
+    }) + " IST";
   }
 };
+
+window.UI = UI;
+window.formatIndianDateTime = UI.formatIndianDateTime;
+window.formatIndianDate = UI.formatIndianDate;
+window.formatIndianTime = UI.formatIndianTime;
+

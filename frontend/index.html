@@ -1097,7 +1097,7 @@
           </button>
           <button class="nav-pill-btn" data-view="ai-review" onclick="switchTab('ai-review')">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+              <rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="15" x2="23" y2="15"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="15" x2="4" y2="15"/>
             </svg>
             Assisted Review
           </button>
@@ -1127,7 +1127,7 @@
           </div>
 
           <div class="meta-pill" id="topbar-live-clock" style="font-family:var(--font-mono); font-size:11.5px;">
-            --:--:-- UTC
+            --:--:-- IST
           </div>
 
           <div class="user-avatar-pill">
@@ -1427,7 +1427,7 @@
                 <span class="box-subtitle">Bit-Stream Cloner & SWB Guard</span>
               </div>
               <button class="pill-action-tag" style="background:rgba(139,92,246,0.2); color:#c084fc; border:1px solid rgba(168,85,247,0.4);"
-                onclick="EvidenceManager && EvidenceManager.openAcquisitionWizard()">⚡ Launch Imager</button>
+                onclick="EvidenceManager && EvidenceManager.openAcquisitionWizard()">💽 Launch Imager</button>
             </div>
 
             <div style="display:flex; flex-direction:column; gap:8px;">
@@ -1579,7 +1579,7 @@
               </div>
               <button type="button" id="btn-open-acquisition-wizard" onclick="window.EvidenceManager && window.EvidenceManager.openAcquisitionWizard()" style="background:linear-gradient(135deg, rgba(99,102,241,0.2), rgba(168,85,247,0.2)); border:1px solid rgba(168,85,247,0.4); color:#c084fc; font-weight:600; padding:4px 10px; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; font-size:11px; transition:all 0.2s;">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
-                <span>⚡ Physical Disk Acquisition</span>
+                <span>💽 Physical Disk Acquisition</span>
               </button>
             </div>
 
@@ -1597,8 +1597,7 @@
                 Forensic Evidence</div>
               <div class="dropzone-subtitle" style="font-size:11px; color:var(--text-muted);">Supported: Disk Image
                 (.raw, .dd, .img, .bin, .001) or Block Device</div>
-              <button type="button" class="dropzone-file-btn"
-                onclick="document.getElementById('evidence-file-input').click()">
+              <button type="button" class="dropzone-file-btn">
                 Select Local File
               </button>
             </div>
@@ -1833,7 +1832,7 @@
           <div class="box-header">
             <div>
               <span class="box-title">Extracted Surveillance Recordings Catalog</span>
-              <span class="box-subtitle">Dual original/UTC normalized timestamps, codec parameters, and physical sector
+              <span class="box-subtitle">Dual original/IST normalized timestamps, codec parameters, and physical sector
                 LBA ranges</span>
             </div>
             <button class="primary-action-pill-btn" style="padding:6px 14px; font-size:11.5px;"
@@ -1848,7 +1847,7 @@
               All Channels (0)
             </button>
             <button class="pill-action-tag" id="filter-rec-deleted" onclick="window.EvidenceManager.filterRecordings('status', 'deleted')" style="color:#c084fc; border-color:rgba(168,85,247,0.35);">
-              ⚡ Deleted / Carved Only (0)
+              🔍 Deleted / Carved Only (0)
             </button>
             <button class="pill-action-tag" id="filter-rec-intact" onclick="window.EvidenceManager.filterRecordings('status', 'intact')" style="color:#34d399; border-color:rgba(16,185,129,0.35);">
               ● Active Intact Only (0)
@@ -1863,7 +1862,7 @@
                   <th>Recording ID</th>
                   <th>Channel</th>
                   <th>Original DVR Time</th>
-                  <th>Normalized UTC Time</th>
+                  <th>Normalized IST Time</th>
                   <th>Duration</th>
                   <th>Codec / Res</th>
                   <th>LBA Range</th>
@@ -1940,12 +1939,12 @@
             <div style="display:flex; gap:8px;">
               <button class="primary-action-pill-btn" id="btn-start-parallel-carve" style="padding:6px 14px; font-size:11.5px;"
                 onclick="triggerParallelCarve()">
-                ⚡ Start Multi-Core Carve (>350 MB/s)
+                🔍 Start Multi-Core Carve (>350 MB/s)
               </button>
               <button class="pill-action-tag" id="btn-start-quick-triage"
                 style="background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.3); font-size:11.5px;"
                 onclick="triggerQuickTriage()">
-                ⚡ On-Scene Quick 24h Triage
+                ⏱️ On-Scene Quick 24h Triage
               </button>
             </div>
           </div>
@@ -2040,7 +2039,7 @@
                   <th>Carve Method</th>
                   <th>Confidence</th>
                   <th>Inferred Channel</th>
-                  <th>Time Span (UTC)</th>
+                  <th>Time Span (IST)</th>
                   <th>Examiner Decision</th>
                   <th>Action</th>
                 </tr>
@@ -2050,7 +2049,7 @@
                   <td colspan="8" style="text-align:center; padding:36px; color:var(--text-muted);">
                     <div style="font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;">No Carved
                       Video Candidates</div>
-                    <div style="font-size:11px;">Select a target evidence handle and click <strong>⚡ Start
+                    <div style="font-size:11px;">Select a target evidence handle and click <strong>🔍 Start
                         Multi-Core Carve</strong> to scan unallocated sectors.</div>
                   </td>
                 </tr>
@@ -2080,12 +2079,10 @@
             style="background:var(--bg-input); border:1px solid var(--border-card); border-radius:var(--radius-md); padding:14px; margin-bottom:14px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
             <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
               <div>
-                <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">FORENSIC SAMPLE</label>
+                <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">INGESTED EVIDENCE ITEM</label>
                 <select id="static-select-sample" class="custom-input-field"
                   style="font-size:12px; padding:6px 10px; min-width:260px;">
-                  <option value="0">Sample 1: Hikvision (Hash Mismatch & Gaps)</option>
-                  <option value="1">Sample 2: Dahua DHFS (Deleted Video Carved)</option>
-                  <option value="2">Sample 3: Corrupted Stream (Timeline Overlaps)</option>
+                  <option value="">No ingested evidence available (Ingest evidence or create a case first)</option>
                 </select>
               </div>
 
@@ -2098,7 +2095,7 @@
               <div>
                 <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">REAL EVIDENCE ID</label>
                 <input type="number" id="static-evidence-id-input" class="custom-input-field" min="1"
-                  style="font-size:12px; padding:6px 10px; width:110px;" placeholder="Evidence ID" value="1" />
+                  style="font-size:12px; padding:6px 10px; width:110px;" placeholder="Evidence ID" value="" />
               </div>
             </div>
 
@@ -2106,7 +2103,7 @@
               <button class="pill-action-tag"
                 style="background:var(--accent-purple-gradient); color:white; border:none; padding:8px 16px; font-weight:600; cursor:pointer;"
                 onclick="runStaticAiReview()">
-                ⚡ Run Sample AI Review
+                🧠 Run AI Anomaly Review
               </button>
               <button class="pill-action-tag"
                 style="background:rgba(59,130,246,0.2); color:#60a5fa; border:1px solid rgba(59,130,246,0.4); padding:8px 16px; font-weight:600; cursor:pointer;"
@@ -2126,7 +2123,7 @@
                 style="display:flex; flex-direction:column; gap:8px; max-height:400px; overflow-y:auto;">
                 <div
                   style="padding:16px; text-align:center; color:var(--text-muted); border:1px dashed var(--border-card); border-radius:4px; font-size:11.5px;">
-                  Select a sample or evidence ID and click review to trigger explainable forensic anomaly detection.
+                  No ingested evidence available. Create a case and ingest evidence to run AI Anomaly Review.
                 </div>
               </div>
             </div>
@@ -2138,11 +2135,11 @@
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
                   <button id="static-download-pdf" class="pill-action-tag" style="font-size:10.5px; padding:4px 10px; background:rgba(239,68,68,0.15); color:#f87171; border:1px solid rgba(239,68,68,0.3); cursor:pointer;" onclick="downloadStaticAnomalyReport('pdf')" title="Download Anomaly Report PDF">📄 PDF</button>
                   <button id="static-download-docx" class="pill-action-tag" style="font-size:10.5px; padding:4px 10px; background:rgba(59,130,246,0.15); color:#60a5fa; border:1px solid rgba(59,130,246,0.3); cursor:pointer;" onclick="downloadStaticAnomalyReport('docx')" title="Download Anomaly Report DOCX">📝 DOCX</button>
-                  <span id="static-report-status" style="font-size:10.5px; color:var(--text-accent);">READY</span>
+                  <span id="static-report-status" style="font-size:10.5px; color:var(--text-accent);">STANDBY</span>
                 </div>
               </div>
               <pre id="static-report-output"
-                style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:4px; padding:12px; font-family:var(--font-mono); font-size:11px; line-height:1.5; color:var(--text-main); max-height:380px; overflow-y:auto; white-space:pre-wrap;">Select a sample or enter an Evidence ID, then run the review.</pre>
+                style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:4px; padding:12px; font-family:var(--font-mono); font-size:11px; line-height:1.5; color:var(--text-main); max-height:380px; overflow-y:auto; white-space:pre-wrap;">No ingested evidence selected. Create a case and ingest evidence to run AI Anomaly Review.</pre>
             </div>
           </div>
         </div>
@@ -2269,7 +2266,7 @@
                   <th>Seq #</th>
                   <th>Action Code</th>
                   <th>Actor / Examiner</th>
-                  <th>Timestamp (UTC)</th>
+                  <th>Timestamp (IST)</th>
                   <th>Evidence Item</th>
                   <th>Integrity Proof</th>
                 </tr>
@@ -2301,7 +2298,7 @@
             </div>
             <div style="display:flex; gap:8px;">
               <button class="primary-action-pill-btn" id="btn-download-sec63-pdf" style="padding:6px 16px; font-size:12px;" onclick="EvidenceManager.generateAndDownloadReport('pdf')">
-                ⚡ Download Section 63 BSA PDF Certificate
+                📜 Download Section 63 BSA PDF Certificate
               </button>
               <button class="pill-action-tag" id="btn-download-sec63-html" style="background:#334155; color:white; border:none;" onclick="EvidenceManager.generateAndDownloadReport('html')">
                 🌐 Export HTML Certificate
@@ -2940,35 +2937,44 @@
     }
 
     window.runStaticAiReview = async function () {
-      const sampleIdx = parseInt(document.getElementById('static-select-sample')?.value || '0', 10);
-      const model = document.getElementById('static-model-input')?.value || 'llama3.2';
-      const statusEl = document.getElementById('static-report-status');
-      const outputEl = document.getElementById('static-report-output');
-      if (statusEl) statusEl.innerText = 'EVALUATING...';
-      if (outputEl) outputEl.innerText = 'Analyzing sample and generating forensic anomaly report...';
-      try {
-        const res = await fetch('/api/v1/anomaly/demo-report', {
-          method: 'POST',
-          headers: await getAuthHeaders(),
-          body: JSON.stringify({ sample_index: sampleIdx, model: model, use_ollama: true })
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        finishStaticReport(await res.json(), null);
-      } catch (err) {
-        if (statusEl) statusEl.innerText = 'ERROR';
-        if (outputEl) outputEl.innerText = `Failed to run anomaly review: ${err.message}`;
-      }
-    };
+      const sampleVal = document.getElementById('static-select-sample')?.value;
+      const staticEvId = document.getElementById('static-evidence-id-input')?.value;
+      const targetEvidenceId = sampleVal || staticEvId;
 
-    window.runStaticEvidenceReview = async function () {
-      const evidenceId = parseInt(document.getElementById('static-evidence-id-input')?.value || '0', 10);
-      const model = document.getElementById('static-model-input')?.value || 'llama3.2';
-      if (!evidenceId) {
-        alert('Enter a valid Evidence ID (e.g. 1) to review.');
+      if (!targetEvidenceId || targetEvidenceId === "" || targetEvidenceId === "0") {
+        alert('⚠️ No ingested evidence selected. Please create a case and ingest evidence first.');
+        const statusEl = document.getElementById('static-report-status');
+        const outputEl = document.getElementById('static-report-output');
+        const anomListEl = document.getElementById('static-anomalies-list');
+        if (statusEl) statusEl.innerText = 'STANDBY';
+        if (outputEl) outputEl.innerText = 'No ingested evidence selected. Create a case and ingest evidence to run AI Anomaly Review.';
+        if (anomListEl) {
+          anomListEl.innerHTML = '<div style="padding:16px; text-align:center; color:var(--text-muted); border:1px dashed var(--border-card); border-radius:4px; font-size:11.5px;">No ingested evidence available. Create a case and ingest evidence to run AI Anomaly Review.</div>';
+        }
         return;
       }
+      return window.runStaticEvidenceReview(parseInt(targetEvidenceId, 10));
+    };
+
+    window.runStaticEvidenceReview = async function (overrideId) {
+      const inputVal = document.getElementById('static-evidence-id-input')?.value;
+      const selectVal = document.getElementById('static-select-sample')?.value;
+      const evidenceId = overrideId || parseInt(inputVal || selectVal || '0', 10);
+      const model = document.getElementById('static-model-input')?.value || 'llama3.2';
       const statusEl = document.getElementById('static-report-status');
       const outputEl = document.getElementById('static-report-output');
+      const anomListEl = document.getElementById('static-anomalies-list');
+
+      if (!evidenceId || isNaN(evidenceId) || evidenceId <= 0) {
+        alert('⚠️ Please enter or select a valid Evidence ID for an ingested case item.');
+        if (statusEl) statusEl.innerText = 'STANDBY';
+        if (outputEl) outputEl.innerText = 'No ingested evidence selected. Create a case and ingest evidence to run AI Anomaly Review.';
+        if (anomListEl) {
+          anomListEl.innerHTML = '<div style="padding:16px; text-align:center; color:var(--text-muted); border:1px dashed var(--border-card); border-radius:4px; font-size:11.5px;">No ingested evidence available. Create a case and ingest evidence to run AI Anomaly Review.</div>';
+        }
+        return;
+      }
+
       if (statusEl) statusEl.innerText = 'EVALUATING EVIDENCE...';
       if (outputEl) outputEl.innerText = `Reading evidence item #${evidenceId} telemetry and generating forensic anomaly report...`;
       try {
@@ -2976,18 +2982,24 @@
           method: 'POST',
           headers: await getAuthHeaders()
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+          throw new Error(errData.detail || `HTTP ${res.status}`);
+        }
         finishStaticReport(await res.json(), evidenceId);
       } catch (err) {
         if (statusEl) statusEl.innerText = 'ERROR';
         if (outputEl) outputEl.innerText = `Failed to review evidence ID ${evidenceId}: ${err.message}`;
+        if (anomListEl) {
+          anomListEl.innerHTML = `<div style="padding:16px; text-align:center; color:#ef4444; border:1px solid rgba(239,68,68,0.3); border-radius:4px; font-size:11.5px;">❌ ${err.message}</div>`;
+        }
       }
     };
 
     window.downloadStaticAnomalyReport = async function (format) {
       const visibleReportText = document.getElementById('static-report-output')?.innerText || '';
-      if (!visibleReportText || visibleReportText.includes('Select a sample')) {
-        alert('Run an anomaly review first, then export the report.');
+      if (!visibleReportText || visibleReportText.includes('No ingested evidence') || visibleReportText.includes('Select a sample')) {
+        alert('⚠️ Please select an ingested evidence item and run an AI anomaly review before exporting.');
         return;
       }
       const statusEl = document.getElementById('static-report-status');
@@ -2995,20 +3007,19 @@
       if (statusEl) statusEl.innerText = `EXPORTING ${format.toUpperCase()}...`;
       if (targetBtn) targetBtn.disabled = true;
       try {
-        const sampleIdx = parseInt(document.getElementById('static-select-sample')?.value || '0', 10);
-        const res = await fetch(`/api/v1/anomaly/demo-report/export/${format}`, {
+        let endpoint = `/api/v1/anomaly/demo-report/export/${format}`;
+        let requestBody = {
+          use_ollama: false,
+          include_llm_text: false,
+          report_text: visibleReportText,
+        };
+        if (staticActiveEvidenceId) {
+          endpoint = `/api/v1/anomaly/evaluate-evidence/${staticActiveEvidenceId}/export/${format}`;
+        }
+        const res = await fetch(endpoint, {
           method: 'POST',
           headers: await getAuthHeaders(),
-          body: JSON.stringify({
-            sample_index: sampleIdx,
-            use_ollama: false,
-            include_llm_text: false,
-            report_text: visibleReportText,
-            case_data: {
-              case_id: staticActiveEvidenceId ? `Evidence ${staticActiveEvidenceId}` : 'Selected Sample',
-              evidence_id: staticActiveEvidenceId || sampleIdx
-            }
-          })
+          body: JSON.stringify(requestBody)
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const blob = await res.blob();

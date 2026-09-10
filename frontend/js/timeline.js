@@ -233,7 +233,7 @@ export class ForensicTimeline {
                 </div>
 
                 <div class="cam-hud-bottom">
-                  <span class="cam-ts-overlay" id="cam-ts-${ch.id}">--:--:-- UTC</span>
+                  <span class="cam-ts-overlay" id="cam-ts-${ch.id}">--:--:-- IST</span>
                   <span class="cam-codec-info">${ch.codec || 'H.264'} • ${ch.resolution || '1080p'} • ${ch.fps || 25}fps</span>
                 </div>
               </div>
@@ -262,7 +262,7 @@ export class ForensicTimeline {
           </div>
 
           <div class="playback-time-readout" id="timeline-time-readout">
-            UTC --:--:--.000 <span style="color:var(--text-muted); font-size:11px;">[LBA: --]</span>
+            IST --:--:--.000 <span style="color:var(--text-muted); font-size:11px;">[LBA: --]</span>
           </div>
 
           <div class="speed-selector-group">
@@ -364,7 +364,7 @@ export class ForensicTimeline {
       const pct = (i / (count - 1)) * 100;
       const t = this.minEpochMs + (this.totalDurationMs * (i / (count - 1)));
       const d = new Date(t);
-      const timeStr = !isNaN(d.getTime()) ? d.toISOString().substring(11, 19) + ' UTC' : '--:--:-- UTC';
+      const timeStr = !isNaN(d.getTime()) ? (window.formatIndianDateTime ? window.formatIndianDateTime(d) : d.toLocaleString('en-IN')) : '--:--:-- IST';
       ticks.push(`<span class="ruler-tick" style="left: ${pct.toFixed(2)}%;">${timeStr}</span>`);
     }
     return ticks.join('');
@@ -499,7 +499,7 @@ export class ForensicTimeline {
     ctx.font = "12px monospace";
     ctx.shadowColor = "rgba(0,0,0,0.9)";
     ctx.shadowBlur = 4;
-    ctx.fillText(`${channel.name || `CH ${channel.channel_number || index + 1}`} | ${timeStr} UTC`, 14, 24);
+    ctx.fillText(`${channel.name || `CH ${channel.channel_number || index + 1}`} | ${timeStr}`, 14, 24);
 
     ctx.font = "10px monospace";
     ctx.fillStyle = activeEvt ? "#38bdf8" : "#94a3b8";
@@ -609,7 +609,7 @@ export class ForensicTimeline {
     // Mark Event Button
     document.getElementById("btn-mark-incident")?.addEventListener("click", () => {
       const dateObj = new Date(this.currentEpochMs);
-      const timeStr = !isNaN(dateObj.getTime()) ? dateObj.toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--:--:--';
+      const timeStr = !isNaN(dateObj.getTime()) ? (window.formatIndianDateTime ? window.formatIndianDateTime(dateObj) : dateObj.toLocaleString('en-IN')) : '--:--:-- IST';
       const label = prompt("Enter Investigative Annotation for this Key Event:", `Suspicious Incident at ${timeStr}`);
       if (label) {
         this.keyEvents.push({ timeStr, lba: 0, label });
@@ -734,7 +734,7 @@ export class ForensicTimeline {
     if (!this.channels || this.channels.length === 0) return;
 
     const dateObj = new Date(this.currentEpochMs);
-    const timeStr = !isNaN(dateObj.getTime()) ? dateObj.toISOString().replace('T', ' ').substring(0, 19) + ' UTC' : '--:--:-- UTC';
+    const timeStr = !isNaN(dateObj.getTime()) ? (window.formatIndianDateTime ? window.formatIndianDateTime(dateObj) : dateObj.toLocaleString('en-IN')) : '--:--:-- IST';
 
     const activeEvt = (this.timelineEvents || []).find(e => {
       const s = new Date(e.start_time).getTime();
@@ -746,7 +746,7 @@ export class ForensicTimeline {
 
     const readout = document.getElementById("timeline-time-readout");
     if (readout) {
-      readout.innerHTML = `UTC ${timeStr} <span style="color:var(--text-muted); font-size:11px;">[LBA: ${lbaStr}]</span>`;
+      readout.innerHTML = `${timeStr} <span style="color:var(--text-muted); font-size:11px;">[LBA: ${lbaStr}]</span>`;
     }
 
     this.channels.forEach(ch => {
