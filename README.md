@@ -526,11 +526,19 @@ PYTHONPATH=backend pytest backend/tests -v
 *(All 111 automated tests covering acquisition, parsers, carving, integrity, and anomaly detection)*
 
 ### 4. Start the Application
+
+#### Windows
+```bat
+start_windows.bat
+```
+
+#### macOS/Linux
 ```bash
 PYTHONPATH=backend uvicorn app.main:app --app-dir backend --reload --port 8000
 ```
+
 - **Web Interface**: [http://localhost:8000/app](http://localhost:8000/app)
-- **Interactive Swagger API Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
+- **Interactive API Documentation**: disabled by default; set `ENABLE_DOCS=True` in `.env` to expose `/docs`
 
 ### 5. Air-Gapped Standalone Verification CLI
 ```bash

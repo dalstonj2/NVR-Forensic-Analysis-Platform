@@ -107,8 +107,8 @@ export class ForensicTimeline {
         let minT = Infinity;
         let maxT = -Infinity;
         this.timelineEvents.forEach(evt => {
-          const s = new Date(evt.start_time).getTime();
-          const e = new Date(evt.end_time).getTime();
+          const s = (UI && UI.parseForensicDate ? UI.parseForensicDate(evt.start_time) : new Date(evt.start_time)).getTime();
+          const e = (UI && UI.parseForensicDate ? UI.parseForensicDate(evt.end_time) : new Date(evt.end_time)).getTime();
           if (!isNaN(s) && s < minT) minT = s;
           if (!isNaN(e) && e > maxT) maxT = e;
         });
@@ -383,8 +383,8 @@ export class ForensicTimeline {
 
       if (eventsForChannel.length > 0 && this.totalDurationMs > 0) {
         track.innerHTML = eventsForChannel.map(evt => {
-          const startMs = new Date(evt.start_time).getTime();
-          const endMs = new Date(evt.end_time).getTime();
+          const startMs = (UI && UI.parseForensicDate ? UI.parseForensicDate(evt.start_time) : new Date(evt.start_time)).getTime();
+          const endMs = (UI && UI.parseForensicDate ? UI.parseForensicDate(evt.end_time) : new Date(evt.end_time)).getTime();
           const leftPct = Math.max(0, Math.min(100, ((startMs - this.minEpochMs) / this.totalDurationMs) * 100));
           const durationMs = Math.max(endMs - startMs, 30000);
           const widthPct = Math.max(1.5, Math.min(100 - leftPct, (durationMs / this.totalDurationMs) * 100));
@@ -486,8 +486,8 @@ export class ForensicTimeline {
     // Check if an actual recording event is active at this timestamp
     const activeEvt = (this.timelineEvents || []).find(e => {
       if (e.channel_id !== channel.id && e.channel_number !== channel.channel_number) return false;
-      const s = new Date(e.start_time).getTime();
-      const end = new Date(e.end_time).getTime();
+      const s = (UI && UI.parseForensicDate ? UI.parseForensicDate(e.start_time) : new Date(e.start_time)).getTime();
+      const end = (UI && UI.parseForensicDate ? UI.parseForensicDate(e.end_time) : new Date(e.end_time)).getTime();
       return this.currentEpochMs >= s && this.currentEpochMs <= end;
     });
 
@@ -737,8 +737,8 @@ export class ForensicTimeline {
     const timeStr = !isNaN(dateObj.getTime()) ? (window.formatIndianDateTime ? window.formatIndianDateTime(dateObj) : dateObj.toLocaleString('en-IN')) : '--:--:-- IST';
 
     const activeEvt = (this.timelineEvents || []).find(e => {
-      const s = new Date(e.start_time).getTime();
-      const end = new Date(e.end_time).getTime();
+      const s = (UI && UI.parseForensicDate ? UI.parseForensicDate(e.start_time) : new Date(e.start_time)).getTime();
+      const end = (UI && UI.parseForensicDate ? UI.parseForensicDate(e.end_time) : new Date(e.end_time)).getTime();
       return this.currentEpochMs >= s && this.currentEpochMs <= end;
     });
     const lba = activeEvt?.byte_offset ? Math.floor(activeEvt.byte_offset / 512) : null;

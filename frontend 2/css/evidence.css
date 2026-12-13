@@ -1,0 +1,554 @@
+/* ==========================================================================
+   EVIDENCE MANAGEMENT STYLESHEET (MEMBER 1 - PHASE 1)
+   Forensic Workstation UI - Bento System
+   ========================================================================== */
+
+/* Layout Container for Evidence Screen */
+.evidence-management-container {
+  display: grid;
+  grid-template-columns: 380px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  width: 100%;
+}
+
+@media (max-width: 1080px) {
+  .evidence-management-container {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* TASK 1: EVIDENCE UPLOAD PANEL                                              */
+/* -------------------------------------------------------------------------- */
+.evidence-upload-card {
+  background: var(--bg-card, #11141c);
+  border: 1px solid var(--border-card, #1e2433);
+  border-radius: var(--radius-lg, 12px);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+}
+
+.evidence-card-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-main, #f1f5f9);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Drag & Drop Zone */
+.evidence-dropzone {
+  border: 2px dashed var(--border-card, #2a3449);
+  border-radius: var(--radius-md, 8px);
+  padding: 24px 16px;
+  text-align: center;
+  background: rgba(45, 0, 0, 0.14);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.evidence-dropzone:hover,
+.evidence-dropzone.drag-over {
+  border-color: var(--accent-purple, #6D0808);
+  background: rgba(109, 8, 8, 0.10);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.20);
+}
+
+.dropzone-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(109, 8, 8, 0.15);
+  color: var(--accent-purple, #6D0808);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.dropzone-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main, #f1f5f9);
+}
+
+.dropzone-subtitle {
+  font-size: 11px;
+  color: var(--text-muted, #94a3b8);
+  line-height: 1.4;
+}
+
+.dropzone-file-btn {
+  margin-top: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-card, #2a3449);
+  color: var(--text-main, #f1f5f9);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: var(--radius-sm, 6px);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.dropzone-file-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* Upload Form Inputs */
+.evidence-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.evidence-form-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted, #94a3b8);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.evidence-form-input {
+  background: var(--bg-input, #0b0e14);
+  border: 1px solid var(--border-card, #1e2433);
+  border-radius: var(--radius-sm, 6px);
+  color: var(--text-main, #f1f5f9);
+  font-size: 12.5px;
+  font-family: var(--font-sans, 'Inter', sans-serif);
+  padding: 8px 12px;
+  outline: none;
+  transition: border-color 0.2s ease;
+}
+
+.evidence-form-input:focus {
+  border-color: var(--accent-purple, #6D0808);
+  box-shadow: 0 0 0 2px rgba(117, 125, 111, 0.30);
+}
+
+.evidence-form-textarea {
+  resize: vertical;
+  min-height: 60px;
+}
+
+.btn-upload-submit {
+  background: linear-gradient(135deg, #6D0808 0%, #2D0000 100%);
+  color: #ffffff;
+  border: none;
+  border-radius: var(--radius-md, 8px);
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.btn-upload-submit:hover {
+  opacity: 0.95;
+  transform: translateY(-1px);
+}
+
+.btn-upload-submit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* -------------------------------------------------------------------------- */
+/* TASK 2: EVIDENCE LIST PANEL                                                */
+/* -------------------------------------------------------------------------- */
+.evidence-list-card {
+  background: var(--bg-card, #11141c);
+  border: 1px solid var(--border-card, #1e2433);
+  border-radius: var(--radius-lg, 12px);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+}
+
+.evidence-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--border-card, #1e2433);
+}
+
+.evidence-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 12.5px;
+}
+
+.evidence-data-table th {
+  background: #070A0C;
+  color: var(--text-muted, #94a3b8);
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-card, #1e2433);
+}
+
+.evidence-data-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  color: var(--text-main, #f1f5f9);
+}
+
+.evidence-data-table tbody tr {
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.evidence-data-table tbody tr:hover {
+  background: rgba(127, 137, 149, 0.08);
+}
+
+.evidence-data-table tbody tr.selected-row {
+  background: rgba(109, 8, 8, 0.14);
+  border-left: 3px solid var(--accent-purple, #6D0808);
+}
+
+.mono-cell {
+  font-family: var(--font-mono, 'JetBrains Mono', monospace);
+  font-size: 12px;
+  color: var(--text-primary, #e2e8f0);
+}
+
+/* -------------------------------------------------------------------------- */
+/* TASK 3 & 4: EVIDENCE DETAIL & HASH DISPLAY COMPONENT                       */
+/* -------------------------------------------------------------------------- */
+.evidence-detail-card {
+  margin-top: 14px;
+  background: var(--bg-input, #0b0e14);
+  border: 1px solid var(--border-card, #1e2433);
+  border-radius: var(--radius-md, 8px);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.evidence-detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border-card, #1e2433);
+  padding-bottom: 10px;
+}
+
+.detail-grid-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.detail-item-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.detail-item-label {
+  font-size: 10.5px;
+  color: var(--text-muted, #94a3b8);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: 600;
+}
+
+.detail-item-value {
+  font-size: 12.5px;
+  color: var(--text-main, #f1f5f9);
+  font-weight: 500;
+}
+
+/* SHA-256 Dedicated Integrity Proof Component */
+.sha256-integrity-box {
+  background: rgba(109, 8, 8, 0.08);
+  border: 1px solid rgba(117, 125, 111, 0.34);
+  border-radius: var(--radius-md, 8px);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sha256-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sha256-hash-value {
+  font-family: var(--font-mono, 'JetBrains Mono', monospace);
+  font-size: 12.5px;
+  color: var(--accent-purple, #B8C2CC);
+  word-break: break-all;
+  letter-spacing: 0.5px;
+  padding: 8px 10px;
+  background: rgba(0, 0, 0, 0.4);
+  border-radius: 4px;
+  border: 1px solid rgba(117, 125, 111, 0.26);
+}
+
+.sha256-action-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.btn-copy-hash {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-card, #2a3449);
+  color: var(--text-main, #f1f5f9);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+.btn-copy-hash:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: var(--accent-purple, #6D0808);
+}
+
+.integrity-verified-tag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.integrity-verified-tag.verified {
+  color: var(--accent-emerald, #10b981);
+}
+
+.integrity-verified-tag.unverified {
+  color: var(--accent-crimson, #ef4444);
+}
+
+/* -------------------------------------------------------------------------- */
+/* TASK 5: STATUS BADGE SYSTEM                                               */
+/* -------------------------------------------------------------------------- */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.status-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-badge.status-uploading {
+  background: rgba(245, 158, 11, 0.15);
+  color: var(--accent-amber, #f59e0b);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.status-badge.status-ingested {
+  background: rgba(127, 137, 149, 0.15);
+  color: var(--accent-cyan, #757D6F);
+  border: 1px solid rgba(127, 137, 149, 0.3);
+}
+
+.status-badge.status-hashed {
+  background: rgba(127, 137, 149, 0.15);
+  color: var(--accent-purple, #6D0808);
+  border: 1px solid rgba(127, 137, 149, 0.3);
+}
+
+.status-badge.status-preserved {
+  background: rgba(16, 185, 129, 0.15);
+  color: var(--accent-emerald, #10b981);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.status-badge.status-parsed {
+  background: rgba(16, 185, 129, 0.15);
+  color: var(--accent-emerald, #10b981);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.status-badge.status-processing {
+  background: rgba(245, 158, 11, 0.15);
+  color: var(--accent-amber, #f59e0b);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.status-badge.status-error {
+  background: rgba(239, 68, 68, 0.15);
+  color: var(--accent-crimson, #ef4444);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+/* Empty State Box */
+.evidence-empty-box {
+  padding: 30px;
+  text-align: center;
+  color: var(--text-muted, #94a3b8);
+  font-size: 12px;
+  background: rgba(15, 23, 42, 0.2);
+  border: 1px dashed var(--border-card, #2a3449);
+  border-radius: var(--radius-md, 8px);
+}
+
+/* -------------------------------------------------------------------------- */
+/* PHYSICAL DISK ACQUISITION WIZARD STYLES                                   */
+/* -------------------------------------------------------------------------- */
+.acquisition-modal-dialog {
+  max-width: 800px;
+  width: 95%;
+  background: var(--bg-card, #6D0808);
+  border: 1px solid rgba(117, 125, 111, 0.34);
+  border-radius: var(--radius-lg, 12px);
+  padding: 24px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.68);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.acq-device-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: rgba(45, 0, 0, 0.34);
+  border: 1px solid var(--border-card, #1e293b);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.acq-device-card:hover {
+  border-color: var(--accent-purple, #6D0808);
+  background: rgba(127, 137, 149, 0.08);
+}
+
+.acq-device-card.selected {
+  border-color: var(--accent-cyan, #757D6F);
+  background: rgba(117, 125, 111, 0.12);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+}
+
+.acq-device-card.system-disk {
+  border-left: 3px solid var(--accent-crimson, #ef4444);
+}
+
+.acq-telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.acq-telemetry-box {
+  background: rgba(45, 0, 0, 0.42);
+  border: 1px solid var(--border-card, #1e293b);
+  border-radius: 8px;
+  padding: 12px;
+  text-align: center;
+}
+
+.acq-telemetry-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted, #94a3b8);
+  margin-bottom: 4px;
+}
+
+.acq-telemetry-value {
+  font-size: 18px;
+  font-weight: 700;
+  font-family: var(--font-mono, monospace);
+  color: var(--accent-cyan, #757D6F);
+}
+
+.acq-progress-track {
+  height: 12px;
+  background: rgba(30, 41, 59, 0.8);
+  border-radius: 6px;
+  overflow: hidden;
+  position: relative;
+  border: 1px solid var(--border-card, #334155);
+}
+
+.acq-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #2D0000, #6D0808, #757D6F);
+  border-radius: 6px;
+  transition: width 0.3s ease;
+  position: relative;
+}
+
+.acq-progress-fill::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+  animation: shimmer 1.5s infinite;
+}
+
+@keyframes shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.acq-hash-preview {
+  background: #090d16;
+  border: 1px solid #1e293b;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  color: #94a3b8;
+  word-break: break-all;
+}

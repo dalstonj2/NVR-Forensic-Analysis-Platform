@@ -18,9 +18,9 @@ class Settings(BaseSettings):
     # Cryptographic Secrets (Must be supplied via environment variables in production)
     SECRET_KEY: str = "forensic-platform-secret-key-must-be-changed-in-production-2026"
     JWT_SECRET: str = "forensic-jwt-signing-secret-key-change-in-production-2026"
-    EVIDENCE_HMAC_SECRET: str = "forensic-evidence-hmac-secret-change-in-production-2026"
-    AUDIT_HMAC_SECRET: str = "forensic-audit-log-hmac-seal-secret-change-in-production-2026"
-    DB_ENCRYPTION_KEY: str = "forensic-database-at-rest-encryption-key-2026"
+    EVIDENCE_HMAC_SECRET: Optional[str] = "forensic-evidence-hmac-secret-change-in-production-2026"
+    AUDIT_HMAC_SECRET: Optional[str] = "forensic-audit-log-hmac-seal-secret-change-in-production-2026"
+    DB_ENCRYPTION_KEY: Optional[str] = "forensic-database-at-rest-encryption-key-2026"
     
     # Token & Session Configuration
     ALGORITHM: str = "HS256"

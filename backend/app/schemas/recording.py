@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_serializer
 
 
 class CameraChannelResponse(BaseModel):
@@ -38,6 +38,14 @@ class RecordingChunkResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    @field_serializer("start_time", "end_time", "parsed_at", "created_at")
+    def serialize_recording_datetimes(self, dt: Optional[datetime], _info):
+        if dt is None:
+            return None
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.isoformat()
+
 
 class TimelineQuery(BaseModel):
     start_time: Optional[datetime] = None
@@ -64,4 +72,12 @@ class TimelineEvent(BaseModel):
     audit_log_id: Optional[int] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_serializer("start_time", "end_time")
+    def serialize_timeline_datetimes(self, dt: Optional[datetime], _info):
+        if dt is None:
+            return None
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.isoformat()
 

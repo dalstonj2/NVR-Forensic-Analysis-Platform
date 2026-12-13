@@ -16,7 +16,7 @@ export const UI = {
 
     let icon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`;
     if (type === "success") {
-      icon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`;
+      icon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`;
     } else if (type === "error") {
       icon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`;
     }
@@ -116,12 +116,46 @@ export const UI = {
   },
 
   /**
+   * Robust parser for backend UTC ISO strings, SQLite naive datetime strings, and epoch values.
+   * Treats naive UTC strings as UTC ('Z') so that IST formatting is exact and never distorted.
+   */
+  parseForensicDate(dateVal) {
+    if (!dateVal) return null;
+    if (dateVal instanceof Date) return isNaN(dateVal.getTime()) ? null : dateVal;
+    if (typeof dateVal === "number") {
+      const d = new Date(dateVal);
+      return isNaN(d.getTime()) ? null : d;
+    }
+    if (typeof dateVal === "string") {
+      let s = dateVal.trim();
+      if (!s || s === "—" || s === "--") return null;
+
+      // Normalize SQLite / Python datetime strings like "2026-09-11 02:25:00.123456"
+      s = s.replace(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})/, "$1T$2");
+
+      // If it is an ISO date without a timezone designator (no 'Z' and no +/-HH:MM),
+      // treat it as UTC time ('Z'), because all forensic backend timestamps are UTC.
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(s)) {
+        if (!s.endsWith("Z") && !/[+-]\d{2}(?::?\d{2})?$/.test(s)) {
+          s += "Z";
+        }
+      }
+
+      const d = new Date(s);
+      if (!isNaN(d.getTime())) return d;
+      const fallback = new Date(dateVal);
+      return isNaN(fallback.getTime()) ? null : fallback;
+    }
+    return null;
+  },
+
+  /**
    * Formats a date/timestamp in Indian Standard Time (IST - Asia/Kolkata) with Indian format (DD/MM/YYYY, hh:mm:ss A IST).
    */
   formatIndianDateTime(dateVal) {
     if (!dateVal) return "—";
-    const dateObj = typeof dateVal === "string" || typeof dateVal === "number" ? new Date(dateVal) : dateVal;
-    if (isNaN(dateObj.getTime())) return "—";
+    const dateObj = (UI && UI.parseForensicDate) ? UI.parseForensicDate(dateVal) : new Date(dateVal);
+    if (!dateObj || isNaN(dateObj.getTime())) return "—";
 
     const dateStr = dateObj.toLocaleDateString("en-IN", {
       timeZone: "Asia/Kolkata",
@@ -141,8 +175,8 @@ export const UI = {
 
   formatIndianDate(dateVal) {
     if (!dateVal) return "—";
-    const dateObj = typeof dateVal === "string" || typeof dateVal === "number" ? new Date(dateVal) : dateVal;
-    if (isNaN(dateObj.getTime())) return "—";
+    const dateObj = (UI && UI.parseForensicDate) ? UI.parseForensicDate(dateVal) : new Date(dateVal);
+    if (!dateObj || isNaN(dateObj.getTime())) return "—";
 
     return dateObj.toLocaleDateString("en-IN", {
       timeZone: "Asia/Kolkata",
@@ -154,8 +188,8 @@ export const UI = {
 
   formatIndianTime(dateVal) {
     if (!dateVal) return "--:--:--";
-    const dateObj = typeof dateVal === "string" || typeof dateVal === "number" ? new Date(dateVal) : dateVal;
-    if (isNaN(dateObj.getTime())) return "--:--:--";
+    const dateObj = (UI && UI.parseForensicDate) ? UI.parseForensicDate(dateVal) : new Date(dateVal);
+    if (!dateObj || isNaN(dateObj.getTime())) return "--:--:--";
 
     return dateObj.toLocaleTimeString("en-IN", {
       timeZone: "Asia/Kolkata",
@@ -168,7 +202,8 @@ export const UI = {
 };
 
 window.UI = UI;
-window.formatIndianDateTime = UI.formatIndianDateTime;
-window.formatIndianDate = UI.formatIndianDate;
-window.formatIndianTime = UI.formatIndianTime;
+window.formatIndianDateTime = function(d) { return UI.formatIndianDateTime(d); };
+window.formatIndianDate = function(d) { return UI.formatIndianDate(d); };
+window.formatIndianTime = function(d) { return UI.formatIndianTime(d); };
+window.parseForensicDate = function(d) { return UI.parseForensicDate(d); };
 

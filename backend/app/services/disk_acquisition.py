@@ -52,6 +52,8 @@ class DiskDiscoveryService:
             return cls._list_macos_disks()
         elif system == "linux":
             return cls._list_linux_disks()
+        elif system == "windows":
+            return cls._list_windows_disks()
         else:
             return cls._list_fallback_disks()
 
@@ -231,8 +233,72 @@ class DiskDiscoveryService:
             return cls._list_fallback_disks()
 
     @classmethod
+    def _list_windows_disks(cls) -> List[DiskDeviceResponse]:
+        """Enumerate physical Windows disks through CIM/Windows Management Instrumentation."""
+        import json
+
+        devices: List[DiskDeviceResponse] = []
+        powershell = "powershell.exe" if os.name == "nt" else "powershell"
+        script = (
+            "$ErrorActionPreference='SilentlyContinue';"
+            "$disks=@(Get-CimInstance Win32_DiskDrive | ForEach-Object {[PSCustomObject]@{"
+            "Index=[int]$_.Index;Name=$_.Name;Model=$_.Model;Manufacturer=$_.Manufacturer;"
+            "SerialNumber=$_.SerialNumber;Size=[long]$_.Size;InterfaceType=$_.InterfaceType;"
+            "MediaType=$_.MediaType;Partitions=[int]$_.Partitions}});"
+            "$diskJson=$disks|ConvertTo-Json -Compress -Depth 3;"
+            "if ($null -eq $diskJson) { '[]' } elseif ($disks.Count -eq 1) { '['+$diskJson+']' } else { $diskJson }"
+        )
+
+        try:
+            res = subprocess.run(
+                [powershell, "-NoProfile", "-NonInteractive", "-Command", script],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if res.returncode != 0 or not res.stdout.strip():
+                return cls._list_fallback_disks()
+
+            rows = json.loads(res.stdout)
+            if isinstance(rows, dict):
+                rows = [rows]
+
+            for row in rows:
+                index = int(row.get("Index", 0) or 0)
+                size_bytes = int(row.get("Size", 0) or 0)
+                model = str(row.get("Model") or "Physical Disk").strip()
+                vendor = str(row.get("Manufacturer") or "Unknown").strip()
+                serial = row.get("SerialNumber")
+                bus_type = str(row.get("InterfaceType") or "Unknown").upper()
+                media_type = str(row.get("MediaType") or "").lower()
+                is_removable = "removable" in media_type or bus_type in {"USB", "1394", "SD"}
+
+                devices.append(
+                    DiskDeviceResponse(
+                        device_path=f"\\\\.\\PHYSICALDRIVE{index}",
+                        raw_device_path=f"\\\\.\\PHYSICALDRIVE{index}",
+                        name=str(row.get("Name") or f"PHYSICALDRIVE{index}"),
+                        model=model,
+                        vendor=vendor,
+                        serial_number=str(serial).strip() if serial else None,
+                        bus_type=bus_type,
+                        size_bytes=size_bytes,
+                        size_human=format_bytes(size_bytes),
+                        is_read_only=False,
+                        is_system_disk=index == 0,
+                        is_removable=is_removable,
+                        partitions=[],
+                    )
+                )
+        except Exception as e:
+            logger.error(f"Error enumerating Windows disks: {e}")
+            return cls._list_fallback_disks()
+
+        return devices if devices else cls._list_fallback_disks()
+
+    @classmethod
     def _list_fallback_disks(cls) -> List[DiskDeviceResponse]:
-        """Returns empty list when no external drives are connected."""
+        """Returns an empty list when no physical disks can be enumerated."""
         return []
 
 

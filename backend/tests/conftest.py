@@ -1,4 +1,7 @@
 import os
+os.environ.setdefault("DB_ENCRYPTION_KEY", "test-forensic-database-at-rest-encryption-key-2026")
+os.environ.setdefault("AUDIT_HMAC_SECRET", "test-forensic-audit-log-hmac-seal-secret-2026")
+os.environ.setdefault("EVIDENCE_HMAC_SECRET", "test-forensic-evidence-hmac-secret-2026")
 import tempfile
 import pytest
 from pathlib import Path

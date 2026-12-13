@@ -5,11 +5,19 @@ courtroom verification of extracted video chunks without re-hashing multi-teraby
 """
 import math
 import hashlib
+import hmac
+import re
 from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional, BinaryIO
 from pathlib import Path
 
 BLOCK_SIZE_4KB: int = 4096
+HEX_64_PATTERN = re.compile(r"^[0-9a-fA-F]{64}$")
+
+
+def is_valid_sha256_hex(val: Any) -> bool:
+    """Checks if value is a valid 64-character hex SHA-256 string."""
+    return isinstance(val, str) and bool(HEX_64_PATTERN.match(val))
 
 
 def sha256_hash(data: bytes) -> str:
@@ -19,7 +27,7 @@ def sha256_hash(data: bytes) -> str:
 
 def combine_hashes(left_hash: str, right_hash: str) -> str:
     """Combines two node hashes and hashes the concatenated result."""
-    combined = (left_hash + right_hash).encode("utf-8")
+    combined = (left_hash.lower() + right_hash.lower()).encode("utf-8")
     return hashlib.sha256(combined).hexdigest()
 
 
@@ -136,6 +144,62 @@ def build_merkle_tree_from_file(file_path: str, block_size: int = BLOCK_SIZE_4KB
         return build_merkle_tree_from_stream(f, file_size, block_size=block_size)
 
 
+def verify_hash_inclusion_proof(proof: MerkleInclusionProof) -> bool:
+    """
+    Mathematically validates a Merkle inclusion proof's audit path and leaf hash
+    against its target Merkle root.
+    Validates total_blocks, block_index range, depth, sibling directions, and hex integrity.
+    """
+    if not isinstance(proof, MerkleInclusionProof):
+        return False
+
+    # 1. Validate block counts and bounds
+    if not isinstance(proof.total_blocks, int) or proof.total_blocks <= 0:
+        return False
+    if not isinstance(proof.block_index, int) or not (0 <= proof.block_index < proof.total_blocks):
+        return False
+
+    # 2. Validate block_sha256 and merkle_root hex format
+    if not is_valid_sha256_hex(proof.block_sha256) or not is_valid_sha256_hex(proof.merkle_root):
+        return False
+
+    # 3. Derive expected proof depth consistent with tree construction
+    expected_depth = 0 if proof.total_blocks == 1 else math.ceil(math.log2(proof.total_blocks))
+    if not isinstance(proof.audit_path, list) or len(proof.audit_path) != expected_depth:
+        return False
+
+    # 4. Traverse and fold audit path, verifying sibling positions and hashes
+    current_hash = proof.block_sha256.lower()
+    curr_idx = proof.block_index
+
+    for step in proof.audit_path:
+        if not isinstance(step, dict):
+            return False
+        pos = step.get("position")
+        sibling_hash = step.get("hash")
+
+        if pos not in ("left", "right"):
+            return False
+
+        if not is_valid_sha256_hex(sibling_hash):
+            return False
+
+        # Verify sibling direction matches binary decomposition of block_index
+        expected_pos = "left" if (curr_idx % 2 == 1) else "right"
+        if pos != expected_pos:
+            return False
+
+        sibling_lower = sibling_hash.lower()
+        if pos == "left":
+            current_hash = combine_hashes(sibling_lower, current_hash)
+        else:
+            current_hash = combine_hashes(current_hash, sibling_lower)
+
+        curr_idx = curr_idx // 2
+
+    return hmac.compare_digest(current_hash, proof.merkle_root.lower())
+
+
 def verify_inclusion_proof(block_bytes: bytes, proof: MerkleInclusionProof) -> bool:
     """
     Mathematically verifies that block_bytes exists within the target Merkle root
@@ -144,17 +208,13 @@ def verify_inclusion_proof(block_bytes: bytes, proof: MerkleInclusionProof) -> b
     Returns:
         True if the reconstructed root matches proof.merkle_root, False otherwise.
     """
-    current_hash = sha256_hash(block_bytes)
-    if current_hash != proof.block_sha256:
+    if not isinstance(block_bytes, (bytes, bytearray)):
         return False
 
-    for step in proof.audit_path:
-        sibling_hash = step["hash"]
-        pos = step["position"]
+    computed_leaf_hash = sha256_hash(block_bytes)
+    if not is_valid_sha256_hex(proof.block_sha256):
+        return False
+    if not hmac.compare_digest(computed_leaf_hash.lower(), proof.block_sha256.lower()):
+        return False
 
-        if pos == "left":
-            current_hash = combine_hashes(sibling_hash, current_hash)
-        else:
-            current_hash = combine_hashes(current_hash, sibling_hash)
-
-    return current_hash == proof.merkle_root
+    return verify_hash_inclusion_proof(proof)

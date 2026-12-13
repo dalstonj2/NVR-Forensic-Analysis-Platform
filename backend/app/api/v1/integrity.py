@@ -7,9 +7,13 @@ from fastapi import APIRouter, HTTPException, Depends, Query, Body
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from app.api.deps import require_permission
+from app.core.rbac import Permission
+from app.models.user import User
 from app.services.integrity.merkle import (
     build_merkle_tree_from_file,
     verify_inclusion_proof,
+    verify_hash_inclusion_proof,
     MerkleInclusionProof,
 )
 from app.services.integrity.hardware import WriteBlockerGuard
@@ -72,7 +76,10 @@ class CourtReportRequest(BaseModel):
 
 
 @router.post("/calculate-hash")
-def calculate_file_hash(payload: CalculateHashRequest):
+def calculate_file_hash(
+    payload: CalculateHashRequest,
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_VERIFY)),
+):
     """Calculates cryptographic hash of an evidence file using the requested algorithm."""
     import hashlib
     p = Path(payload.file_path).resolve()
@@ -121,7 +128,10 @@ def calculate_file_hash(payload: CalculateHashRequest):
 
 
 @router.post("/merkle-proof")
-def generate_block_merkle_proof(payload: MerkleProofRequest):
+def generate_block_merkle_proof(
+    payload: MerkleProofRequest,
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_VERIFY)),
+):
     """Builds 4KB block Merkle tree and generates mathematical inclusion proof for court evidence."""
     p = Path(payload.file_path).resolve()
     if not p.exists():
@@ -143,7 +153,10 @@ def generate_block_merkle_proof(payload: MerkleProofRequest):
 
 
 @router.post("/verify-merkle-proof")
-def verify_block_merkle_proof(payload: VerifyProofRequest):
+def verify_block_merkle_proof(
+    payload: VerifyProofRequest,
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_VERIFY)),
+):
     """Mathematically validates a 4KB block inclusion proof against a specified Merkle root."""
     try:
         proof = MerkleInclusionProof(
@@ -158,24 +171,17 @@ def verify_block_merkle_proof(payload: VerifyProofRequest):
             block_bytes = bytes.fromhex(payload.block_hex)
             is_valid = verify_inclusion_proof(block_bytes, proof)
         else:
-            # Validate hash path directly
-            curr = payload.block_sha256
-            for step in payload.audit_path:
-                pos = step.get("position", "right")
-                sibling = step.get("hash", "")
-                import hashlib
-                if pos == "left":
-                    curr = hashlib.sha256((sibling + curr).encode("ascii")).hexdigest()
-                else:
-                    curr = hashlib.sha256((curr + sibling).encode("ascii")).hexdigest()
-            is_valid = (curr == payload.merkle_root)
+            is_valid = verify_hash_inclusion_proof(proof)
         return {"valid": is_valid, "is_valid": is_valid, "merkle_root": payload.merkle_root}
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Verification failed: {e}")
 
 
 @router.post("/entropy-scan")
-def scan_anti_forensic_entropy(payload: EntropyScanRequest):
+def scan_anti_forensic_entropy(
+    payload: EntropyScanRequest,
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_VERIFY)),
+):
     """Computes Shannon entropy across disk blocks to detect zero-wiping and anti-forensic shredding."""
     p = Path(payload.file_path).resolve()
     if not p.exists():
@@ -203,7 +209,10 @@ def scan_anti_forensic_entropy(payload: EntropyScanRequest):
 
 
 @router.get("/hardware-guard")
-def check_write_blocker_status(path: str = Query(..., description="Target device or image path")):
+def check_write_blocker_status(
+    path: str = Query(..., description="Target device or image path"),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
+):
     """Inspects OS mount flags and validates hardware read-only protection."""
     status = WriteBlockerGuard.is_read_only_mount(path)
     return {
@@ -216,7 +225,10 @@ def check_write_blocker_status(path: str = Query(..., description="Target device
 
 
 @router.post("/generate-court-report")
-def generate_court_report(payload: CourtReportRequest):
+def generate_court_report(
+    payload: CourtReportRequest,
+    current_user: User = Depends(require_permission(Permission.CASE_READ)),
+):
     """Generates Section 63 BSA 2023 compliant PDF / HTML Forensic Report with QR Code Seal."""
     generator = ForensicReportGenerator()
     report_data = ForensicReportData(

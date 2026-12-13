@@ -30,6 +30,7 @@ from app.services.integrity.merkle import (
     build_merkle_tree_from_stream,
     build_merkle_tree_from_file,
     verify_inclusion_proof,
+    verify_hash_inclusion_proof,
 )
 from app.services.integrity.hardware import (
     WriteBlockerGuard,
@@ -80,6 +81,7 @@ __all__ = [
     "build_merkle_tree_from_stream",
     "build_merkle_tree_from_file",
     "verify_inclusion_proof",
+    "verify_hash_inclusion_proof",
     # Hardware Guard
     "WriteBlockerGuard",
     "MountStatus",

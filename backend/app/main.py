@@ -64,10 +64,13 @@ FRONTEND_DIR = settings.BASE_DIR / "frontend"
 if FRONTEND_DIR.exists():
     js_dir = FRONTEND_DIR / "js"
     css_dir = FRONTEND_DIR / "css"
+    assets_dir = FRONTEND_DIR / "assets"
     if js_dir.exists():
         app.mount("/js", StaticFiles(directory=str(js_dir)), name="frontend_js")
     if css_dir.exists():
         app.mount("/css", StaticFiles(directory=str(css_dir)), name="frontend_css")
+    if assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend_assets")
     app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="frontend_static")
 
     @app.get("/app")

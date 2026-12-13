@@ -18,7 +18,7 @@
   --accent-crimson: #ef4444;
   --accent-cyan: #06b6d4;
   --accent-amber: #f59e0b;
-  --accent-emerald: #10b981;
+  --accent-emerald: #38BDF8;
   --transition-fast: 0.15s ease;
 }
 
@@ -99,7 +99,7 @@
 
 .cam-live-indicator {
   font-size: 10px;
-  color: var(--accent-emerald, #10b981);
+  color: var(--accent-emerald, #38BDF8);
   display: flex;
   align-items: center;
   gap: 5px;

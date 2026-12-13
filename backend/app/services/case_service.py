@@ -360,20 +360,29 @@ class CaseService:
     def verify_case_audit_chain(db: Session, case_id: int) -> Dict[str, Any]:
         """
         Traverses the full audit trail for a case from genesis to head,
-        verifying cryptographic hash linkage and HMAC signatures.
+        verifying cryptographic hash linkage, content integrity, and HMAC signatures.
         """
+        import hmac
         from app.core.security import (
             compute_audit_record_hash,
             sign_audit_record,
             verify_metadata_hmac,
         )
 
-        logs = (
-            db.query(AuditLog)
-            .filter(AuditLog.case_id == case_id)
-            .order_by(AuditLog.sequence_number.asc())
-            .all()
-        )
+        try:
+            logs = (
+                db.query(AuditLog)
+                .filter(AuditLog.case_id == case_id)
+                .order_by(AuditLog.sequence_number.asc())
+                .all()
+            )
+        except Exception as exc:
+            return {
+                "case_id": case_id,
+                "chain_valid": False,
+                "tampered_entry_id": None,
+                "error": f"Database decryption / ciphertext tampering detected in audit trail: {exc}",
+            }
 
         if not logs:
             return {
@@ -386,27 +395,49 @@ class CaseService:
         expected_prev_hash: Optional[str] = None
 
         for idx, entry in enumerate(logs):
-            # 1. Verify sequence number continuity
             expected_seq = idx + 1
-            if entry.sequence_number != expected_seq:
-                return {
-                    "case_id": case_id,
-                    "chain_valid": False,
-                    "tampered_entry_id": entry.id,
-                    "error": f"Sequence number mismatch: expected {expected_seq}, found {entry.sequence_number}",
-                }
+
+            # 1. Verify sequence number continuity and genesis semantics
+            if idx == 0:
+                if entry.sequence_number != 1:
+                    return {
+                        "case_id": case_id,
+                        "chain_valid": False,
+                        "tampered_entry_id": entry.id,
+                        "error": f"Genesis entry must have sequence number 1, found {entry.sequence_number}.",
+                    }
+                if entry.prev_entry_hash is not None:
+                    return {
+                        "case_id": case_id,
+                        "chain_valid": False,
+                        "tampered_entry_id": entry.id,
+                        "error": f"Genesis entry must have null previous_log_hash, found '{entry.prev_entry_hash}'.",
+                    }
+            else:
+                if entry.sequence_number != expected_seq:
+                    return {
+                        "case_id": case_id,
+                        "chain_valid": False,
+                        "tampered_entry_id": entry.id,
+                        "error": f"Sequence number mismatch: expected {expected_seq}, found {entry.sequence_number}.",
+                    }
 
             # 2. Verify prior hash link
-            if entry.prev_entry_hash != expected_prev_hash:
-                return {
-                    "case_id": case_id,
-                    "chain_valid": False,
-                    "tampered_entry_id": entry.id,
-                    "error": f"Hash chain broken at entry {entry.id} (sequence {entry.sequence_number}).",
-                }
+            if idx > 0:
+                if (
+                    not entry.prev_entry_hash
+                    or not expected_prev_hash
+                    or not hmac.compare_digest(str(entry.prev_entry_hash), str(expected_prev_hash))
+                ):
+                    return {
+                        "case_id": case_id,
+                        "chain_valid": False,
+                        "tampered_entry_id": entry.id,
+                        "error": f"Hash chain broken at entry {entry.id} (sequence {entry.sequence_number}).",
+                    }
 
-            # 3. Verify metadata HMAC if metadata exists
-            if entry.metadata_json and not verify_metadata_hmac(entry.metadata_json, entry.metadata_hmac):
+            # 3. Verify metadata HMAC if metadata exists or seal is recorded
+            if (entry.metadata_json or entry.metadata_hmac) and not verify_metadata_hmac(entry.metadata_json, entry.metadata_hmac):
                 return {
                     "case_id": case_id,
                     "chain_valid": False,
@@ -414,9 +445,39 @@ class CaseService:
                     "error": f"Metadata tampering detected in audit entry {entry.id}.",
                 }
 
-            # 4. Verify HMAC signature
+            # 4. Recompute record_hash from the actual stored audit-row fields
+            if entry.timestamp:
+                ts = entry.timestamp if entry.timestamp.tzinfo else entry.timestamp.replace(tzinfo=timezone.utc)
+                timestamp_iso = ts.isoformat()
+            else:
+                timestamp_iso = ""
+
+            recomputed_hash = compute_audit_record_hash(
+                prev_entry_hash=entry.prev_entry_hash,
+                case_id=entry.case_id,
+                evidence_id=entry.evidence_id,
+                action=entry.action,
+                actor=entry.actor,
+                timestamp_iso=timestamp_iso,
+                description=entry.description,
+                metadata_json=entry.metadata_json,
+                sequence_number=entry.sequence_number,
+                step_index=entry.step_index,
+                actor_user_id=entry.actor_user_id,
+                actor_session_hash=entry.actor_session_hash,
+            )
+
+            if not hmac.compare_digest(entry.record_hash, recomputed_hash):
+                return {
+                    "case_id": case_id,
+                    "chain_valid": False,
+                    "tampered_entry_id": entry.id,
+                    "error": f"Record hash mismatch / content tampering detected in audit entry {entry.id}.",
+                }
+
+            # 5. Verify HMAC signature on the record_hash
             expected_sig = sign_audit_record(entry.record_hash)
-            if entry.signature != expected_sig:
+            if not hmac.compare_digest(entry.signature, expected_sig):
                 return {
                     "case_id": case_id,
                     "chain_valid": False,

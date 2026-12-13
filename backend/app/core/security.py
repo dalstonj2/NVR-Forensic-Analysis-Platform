@@ -1,3 +1,4 @@
+import os
 import base64
 import hashlib
 import hmac
@@ -52,6 +53,18 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 def create_access_token(data: Dict[str, Any], expires_delta: Optional[timedelta] = None) -> str:
     """Creates a signed HMAC-SHA256 (HS256) JSON Web Token (RFC 7519)."""
     to_encode = data.copy()
+
+    # Fail closed: required security claims must be explicitly provided by the caller
+    missing_claims = [
+        claim for claim in ("sub", "uid", "role")
+        if claim not in to_encode or to_encode[claim] is None or to_encode[claim] == ""
+    ]
+    if missing_claims:
+        raise ValueError(
+            f"Cannot issue token: missing required security claim(s): {', '.join(missing_claims)}. "
+            "Claims must be explicitly supplied from the authenticated user record."
+        )
+
     now = datetime.now(timezone.utc)
     if expires_delta:
         expire = now + expires_delta
@@ -72,31 +85,92 @@ def create_access_token(data: Dict[str, Any], expires_delta: Optional[timedelta]
 
 
 def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
-    """Decodes and cryptographically verifies an HS256 JWT token."""
+    """Decodes, validates claims, and cryptographically verifies an HS256 JWT token."""
+    if not isinstance(token, str):
+        return None
     try:
         parts = token.split(".")
-        if len(parts) != 3:
+        if len(parts) != 3 or any(not p for p in parts):
             return None
         header_b64, payload_b64, signature_b64 = parts
-        
-        # Verify Signature
+
+        # 1. Decode and strictly validate header
+        header_bytes = _b64_url_decode(header_b64)
+        header = json.loads(header_bytes.decode("utf-8"))
+        if not isinstance(header, dict):
+            return None
+        if header.get("typ") != "JWT":
+            return None
+        # Explicit algorithm validation: only the configured signing algorithm is permitted
+        if header.get("alg") != settings.ALGORITHM:
+            return None
+
+        # 2. Cryptographic signature verification
         signing_input = f"{header_b64}.{payload_b64}".encode("utf-8")
         expected_sig = hmac.new(settings.JWT_SECRET.encode("utf-8"), signing_input, hashlib.sha256).digest()
         actual_sig = _b64_url_decode(signature_b64)
         if not hmac.compare_digest(expected_sig, actual_sig):
             return None
-        
-        # Decode and check expiration
+
+        # 3. Decode and strictly validate payload and required claims
         payload_bytes = _b64_url_decode(payload_b64)
         payload = json.loads(payload_bytes.decode("utf-8"))
-        
-        exp = payload.get("exp")
-        if exp and datetime.now(timezone.utc).timestamp() > exp:
-            return None  # Token expired
-        
+        if not isinstance(payload, dict):
+            return None
+
+        # Required claims validation: sub, uid, role, iat, exp
+        required_claims = {"sub", "uid", "role", "iat", "exp"}
+        if not required_claims.issubset(payload.keys()):
+            return None
+
+        sub = payload["sub"]
+        role = payload["role"]
+        uid = payload["uid"]
+        iat = payload["iat"]
+        exp = payload["exp"]
+
+        # Validate types and values
+        if not isinstance(sub, str) or not sub.strip():
+            return None
+        if not isinstance(role, str) or not role.strip():
+            return None
+        if uid is None or uid == "":
+            return None
+        if not isinstance(iat, (int, float)) or not isinstance(exp, (int, float)):
+            return None
+
+        now_ts = datetime.now(timezone.utc).timestamp()
+        # Reject future-issued tokens (allow 60s clock skew)
+        if iat > now_ts + 60:
+            return None
+        # Reject expired tokens
+        if now_ts >= exp:
+            return None
+
         return payload
     except Exception:
         return None
+
+
+class SecuritySecretError(RuntimeError):
+    """Raised when a cryptographic secret key is missing, empty, or invalid."""
+    pass
+
+
+def get_audit_hmac_secret() -> str:
+    """Retrieves the AUDIT_HMAC_SECRET from environment or settings. Fails closed."""
+    key = os.environ.get("AUDIT_HMAC_SECRET") or settings.AUDIT_HMAC_SECRET
+    if not key or not str(key).strip():
+        raise SecuritySecretError("Audit HMAC key is missing or empty. Cryptographic operation aborted.")
+    return str(key).strip()
+
+
+def get_evidence_hmac_secret() -> str:
+    """Retrieves the EVIDENCE_HMAC_SECRET from environment or settings. Fails closed."""
+    key = os.environ.get("EVIDENCE_HMAC_SECRET") or settings.EVIDENCE_HMAC_SECRET
+    if not key or not str(key).strip():
+        raise SecuritySecretError("Evidence HMAC key is missing or empty. Cryptographic operation aborted.")
+    return str(key).strip()
 
 
 def canonicalize_json(data: Optional[Dict[str, Any]]) -> str:
@@ -109,8 +183,9 @@ def canonicalize_json(data: Optional[Dict[str, Any]]) -> str:
 def compute_metadata_hmac(metadata: Optional[Dict[str, Any]]) -> str:
     """Computes an HMAC-SHA256 seal over canonicalized metadata to detect tampering."""
     canonical = canonicalize_json(metadata)
+    secret = get_evidence_hmac_secret().encode("utf-8")
     return hmac.new(
-        settings.EVIDENCE_HMAC_SECRET.encode("utf-8"),
+        secret,
         canonical.encode("utf-8"),
         hashlib.sha256
     ).hexdigest()
@@ -127,7 +202,8 @@ def verify_metadata_hmac(metadata: Optional[Dict[str, Any]], expected_hmac: Opti
 def generate_evidence_seal(evidence_id: int, sha256_hash: str) -> str:
     """Generates a cryptographic HMAC-SHA256 seal for an evidence item."""
     data = f"{evidence_id}:{sha256_hash}".encode("utf-8")
-    return hmac.new(settings.EVIDENCE_HMAC_SECRET.encode("utf-8"), data, hashlib.sha256).hexdigest()
+    secret = get_evidence_hmac_secret().encode("utf-8")
+    return hmac.new(secret, data, hashlib.sha256).hexdigest()
 
 
 def compute_audit_record_hash(
@@ -166,11 +242,11 @@ def compute_audit_record_hash(
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-
 def sign_audit_record(record_hash: str) -> str:
     """Signs an audit record hash using the AUDIT_HMAC_SECRET."""
+    secret = get_audit_hmac_secret().encode("utf-8")
     return hmac.new(
-        settings.AUDIT_HMAC_SECRET.encode("utf-8"),
+        secret,
         record_hash.encode("utf-8"),
         hashlib.sha256
     ).hexdigest()
@@ -179,5 +255,5 @@ def sign_audit_record(record_hash: str) -> str:
 def generate_audit_seal(case_id: int, action: str, timestamp_iso: str, actor: str) -> str:
     """Legacy compatibility helper for generating an audit seal."""
     data = f"{case_id}:{action}:{timestamp_iso}:{actor}".encode("utf-8")
-    return hmac.new(settings.AUDIT_HMAC_SECRET.encode("utf-8"), data, hashlib.sha256).hexdigest()
-
+    secret = get_audit_hmac_secret().encode("utf-8")
+    return hmac.new(secret, data, hashlib.sha256).hexdigest()

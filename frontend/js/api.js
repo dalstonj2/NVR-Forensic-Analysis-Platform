@@ -223,6 +223,10 @@ export const API = {
     });
   },
 
+  async verifyAuditChain(caseId) {
+    return this.request(`/cases/${caseId}/audit-logs/verify-chain`);
+  },
+
   async scanEntropy(filePath, maxBlocks = 200) {
     return this.request("/integrity/entropy-scan", {
       method: "POST",

@@ -26,7 +26,7 @@
 }
 
 .bento-card.highlight-emerald {
-  border-color: rgba(16, 185, 129, 0.3);
+  border-color: rgba(56, 189, 248, 0.3);
   box-shadow: var(--glow-emerald);
 }
 
@@ -145,14 +145,17 @@
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, var(--accent-violet), var(--accent-violet-dark));
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.15);
-  box-shadow: 0 2px 10px rgba(124, 58, 237, 0.25);
+  background: linear-gradient(120deg, #3A5064 0%, #1E2D38 100%);
+  color: #F1F6FC;
+  border: 1px solid #6E88A0;
+  box-shadow: 0 2px 10px rgba(16, 24, 32, 0.4);
 }
 .btn-primary:hover {
-  background: linear-gradient(135deg, #9d6ff8, #7c3aed);
-  box-shadow: 0 4px 16px rgba(124, 58, 237, 0.4);
+  background: linear-gradient(120deg, #466078 0%, #253846 100%);
+  border-color: #38BDF8;
+  color: #FFFFFF;
+  box-shadow: 0 4px 16px rgba(56, 189, 248, 0.25);
+  transform: translateY(-1px);
 }
 
 .btn-secondary {
@@ -176,18 +179,20 @@
 }
 
 .btn-danger {
-  background: var(--accent-crimson-subtle);
-  border-color: rgba(239, 68, 68, 0.3);
-  color: var(--accent-crimson);
+  background: rgba(45, 25, 32, 0.6);
+  border-color: rgba(248, 113, 113, 0.32);
+  color: #F87171;
 }
 .btn-danger:hover {
-  background: var(--accent-crimson);
-  color: #fff;
+  background: rgba(220, 38, 38, 0.22);
+  border-color: #F87171;
+  color: #FECACA;
+  box-shadow: 0 0 12px rgba(248, 113, 113, 0.25);
 }
 
 .btn-success {
   background: var(--accent-emerald-subtle);
-  border-color: rgba(16, 185, 129, 0.3);
+  border-color: rgba(56, 189, 248, 0.3);
   color: var(--accent-emerald);
 }
 .btn-success:hover {
@@ -230,7 +235,7 @@
 .badge-verified {
   background: var(--accent-emerald-subtle);
   color: var(--accent-emerald);
-  border: 1px solid rgba(16, 185, 129, 0.25);
+  border: 1px solid rgba(56, 189, 248, 0.25);
 }
 
 .badge-review {

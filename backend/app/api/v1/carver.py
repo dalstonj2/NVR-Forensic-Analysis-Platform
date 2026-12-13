@@ -9,7 +9,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_permission
+from app.core.rbac import Permission
 from app.models.user import User
 from app.models.evidence import EvidenceItem
 from app.models.channel import CameraChannel
@@ -93,7 +94,7 @@ Tuple_Path_And_Item = tuple[Path, Optional[EvidenceItem]]
 def start_parallel_carve(
     payload: ParallelCarveRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_PARSE)),
 ):
     """
     Executes high-throughput multi-core parallel carving on a raw disk image file.
@@ -157,7 +158,7 @@ def start_parallel_carve(
 def execute_quick_triage(
     payload: QuickTriageRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_PARSE)),
 ):
     """
     Rapid on-scene triage prioritizing evidence within the specified time window (last 24-48h).
@@ -201,7 +202,7 @@ def execute_quick_triage(
 def accept_carved_candidate(
     payload: AcceptCandidateRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_PARSE)),
 ):
     """
     Formally incorporates a carved sector fragment into the primary evidence recordings catalog,
@@ -296,7 +297,7 @@ def accept_carved_candidate(
 def reject_carved_candidate(
     payload: RejectCandidateRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_PARSE)),
 ):
     """
     Marks a carved fragment as rejected / false-positive and records it in the judicial audit trail.

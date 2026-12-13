@@ -9,7 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, get_current_user
+from app.api.deps import get_db, get_current_user, require_permission
+from app.core.rbac import Permission
 from app.models.user import User
 from app.models.evidence import EvidenceItem
 from app.models.case import Case
@@ -58,7 +59,9 @@ class AnomalyExportRequest(AnomalyReportRequest):
 
 
 @router.get("/samples")
-def get_synthetic_samples():
+def get_synthetic_samples(
+    current_user: User = Depends(require_permission(Permission.CASE_READ)),
+):
     """Returns realistic synthetic forensic cases designed for anomaly detection demonstration."""
     cases = synthetic_forensic_cases()
     summaries = []
@@ -80,7 +83,10 @@ def get_synthetic_samples():
 
 
 @router.get("/ollama-status")
-def check_ollama_status(url: str = OLLAMA_BASE_URL):
+def check_ollama_status(
+    url: str = OLLAMA_BASE_URL,
+    current_user: User = Depends(require_permission(Permission.CASE_READ)),
+):
     """Probes local Ollama instance and returns available models."""
     try:
         with httpx.Client(timeout=3.0) as client:
@@ -111,7 +117,10 @@ def check_ollama_status(url: str = OLLAMA_BASE_URL):
 
 
 @router.post("/demo-report", response_model=AnomalyReportResponse)
-def generate_anomaly_report(payload: AnomalyReportRequest):
+def generate_anomaly_report(
+    payload: AnomalyReportRequest,
+    current_user: User = Depends(require_permission(Permission.CASE_READ)),
+):
     """
     Executes rule-based forensic anomaly detection and generates a court-grounded report,
     optionally summarized via local Ollama LLM with automatic deterministic fallback.
@@ -249,7 +258,10 @@ def _build_case_data_from_evidence(
 
 @router.get("/demo-report/export/pdf")
 @router.post("/demo-report/export/pdf")
-def export_demo_report_pdf(payload: Optional[AnomalyExportRequest] = None):
+def export_demo_report_pdf(
+    payload: Optional[AnomalyExportRequest] = None,
+    current_user: User = Depends(require_permission(Permission.CASE_READ)),
+):
     """Exports an anomaly review report as PDF bytes."""
     payload = payload or AnomalyExportRequest()
     report_text = _report_text_for_export(payload)
@@ -263,7 +275,10 @@ def export_demo_report_pdf(payload: Optional[AnomalyExportRequest] = None):
 
 @router.get("/demo-report/export/docx")
 @router.post("/demo-report/export/docx")
-def export_demo_report_docx(payload: Optional[AnomalyExportRequest] = None):
+def export_demo_report_docx(
+    payload: Optional[AnomalyExportRequest] = None,
+    current_user: User = Depends(require_permission(Permission.CASE_READ)),
+):
     """Exports an anomaly review report as DOCX bytes."""
     payload = payload or AnomalyExportRequest()
     report_text = _report_text_for_export(payload)
@@ -294,7 +309,7 @@ def export_evidence_report_pdf(
     model: str = Query("llama3.2"),
     use_ollama: bool = Query(True),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
 ):
     """Exports a real ingested evidence anomaly review as PDF bytes."""
     evidence, case, channels, chunks, audit_logs = _load_evidence_context(db, evidence_id)
@@ -315,7 +330,7 @@ def export_evidence_report_docx(
     model: str = Query("llama3.2"),
     use_ollama: bool = Query(True),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
 ):
     """Exports a real ingested evidence anomaly review as DOCX bytes."""
     evidence, case, channels, chunks, audit_logs = _load_evidence_context(db, evidence_id)
@@ -335,7 +350,7 @@ def evaluate_real_evidence_item(
     model: str = Query("llama3.2"),
     use_ollama: bool = Query(True),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission(Permission.EVIDENCE_READ)),
 ):
     """
     Extracts structured telemetry from an ingested Evidence item in the database,

@@ -318,7 +318,7 @@ def test_cryptographic_secrets_and_tamper_detection():
         verify_password,
     )
     # 1. Valid token decode
-    token = create_access_token({"sub": "examiner_1", "role": "EXAMINER"})
+    token = create_access_token({"sub": "examiner_1", "role": "EXAMINER", "uid": 101})
     payload = decode_access_token(token)
     assert payload is not None
     assert payload["sub"] == "examiner_1"

@@ -1364,7 +1364,7 @@ class App {
                 <canvas id="drawer-rec-canvas" style="width:100%; height:100%; display:block; object-fit:contain;"></canvas>
                 <div style="position:absolute; top:8px; left:10px; right:10px; display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:11px; text-shadow:0 1px 3px #000; z-index:5;">
                   <span style="background:rgba(0,0,0,0.7); padding:2px 6px; border-radius:4px; border-left:3px solid var(--accent-violet);">${rec.channel_name || `CHANNEL ${rec.channel_id || 1}`}</span>
-                  <span style="background:rgba(0,0,0,0.7); padding:2px 6px; border-radius:4px; color:${rec.is_deleted ? '#ef4444' : '#10b981'};">
+                  <span style="background:rgba(0,0,0,0.7); padding:2px 6px; border-radius:4px; color:${rec.is_deleted ? '#ef4444' : '#38BDF8'};">
                     ${rec.is_deleted ? '⚠️ CARVED FRAGMENT' : '● ACTIVE STREAM'}
                   </span>
                 </div>
@@ -1452,8 +1452,8 @@ class App {
               // Simulated video motion box
               const posX = (w * 0.4) + Math.sin(frame * 0.05) * 80;
               const posY = (h * 0.5) + Math.cos(frame * 0.03) * 30;
-              ctx.strokeStyle = rec.is_deleted ? "#ef4444" : "#10b981";
-              ctx.fillStyle = rec.is_deleted ? "rgba(239,68,68,0.2)" : "rgba(16,185,129,0.2)";
+              ctx.strokeStyle = rec.is_deleted ? "#ef4444" : "#38BDF8";
+              ctx.fillStyle = rec.is_deleted ? "rgba(239,68,68,0.2)" : "rgba(56,189,248,0.2)";
               ctx.strokeRect(posX - 25, posY - 40, 50, 80);
               ctx.fillRect(posX - 25, posY - 40, 50, 80);
 
@@ -1522,7 +1522,7 @@ class App {
             <button class="primary-action-pill-btn" id="btn-start-parallel-carve" style="padding:6px 14px; font-size:11.5px;" onclick="window.triggerParallelCarve ? window.triggerParallelCarve() : alert('Carver initializing...')">
               🔍 Start Multi-Core Carve (>350 MB/s)
             </button>
-            <button class="pill-action-tag" id="btn-start-quick-triage" style="background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.3); font-size:11.5px;" onclick="window.triggerQuickTriage ? window.triggerQuickTriage() : alert('Triage initializing...')">
+            <button class="pill-action-tag triage" id="btn-start-quick-triage" style="padding:6px 14px; font-size:11.5px;" onclick="window.triggerQuickTriage ? window.triggerQuickTriage() : alert('Triage initializing...')">
               ⏱️ On-Scene Quick 24h Triage
             </button>
           </div>
@@ -1723,10 +1723,10 @@ class App {
               <span style="font-size:11px; color:var(--text-muted);">Custody & Parser Flags</span>
             </div>
           </div>
-          <div class="bento-card" style="padding:14px; border-left:4px solid #10b981;">
+          <div class="bento-card" style="padding:14px; border-left:4px solid #38BDF8;">
             <span style="font-size:11px; color:var(--text-muted);">EVALUATION ENGINE</span>
             <div style="display:flex; align-items:baseline; gap:8px; margin-top:4px;">
-              <strong id="stat-engine-state" style="font-size:14px; color:#10b981;">READY</strong>
+              <strong id="stat-engine-state" style="font-size:14px; color:#38BDF8;">READY</strong>
               <span style="font-size:11px; color:var(--text-muted);">Deterministic Guard</span>
             </div>
           </div>
@@ -1857,7 +1857,7 @@ Select an ingested evidence item and click "Run AI Anomaly Review" to generate r
         document.getElementById("stat-high-count").innerText = res.severity_summary?.HIGH || 0;
         document.getElementById("stat-medium-count").innerText = (res.severity_summary?.MEDIUM || 0) + (res.severity_summary?.LOW || 0);
         document.getElementById("stat-engine-state").innerText = res.ollama_available ? "AI GENERATED" : "DETERMINISTIC";
-        document.getElementById("stat-engine-state").style.color = res.ollama_available ? "#a78bfa" : "#10b981";
+        document.getElementById("stat-engine-state").style.color = res.ollama_available ? "#a78bfa" : "#38BDF8";
 
         // Render Anomaly Cards
         const anomaliesContainer = document.getElementById("anomalies-list-container");
@@ -1881,7 +1881,7 @@ Select an ingested evidence item and click "Run AI Anomaly Review" to generate r
           }).join("");
         } else {
           anomaliesContainer.innerHTML = `
-            <div style="padding:24px; text-align:center; color:#10b981; border:1px solid rgba(16,185,129,0.2); border-radius:var(--radius-md); background:rgba(16,185,129,0.04);">
+            <div style="padding:24px; text-align:center; color:#38BDF8; border:1px solid rgba(56,189,248,0.2); border-radius:var(--radius-md); background:rgba(56,189,248,0.04);">
               ✓ No discrepancies or anomalies detected in structured telemetry.
             </div>
           `;
@@ -2008,7 +2008,7 @@ Select an ingested evidence item and click "Run AI Anomaly Review" to generate r
                 ` : mockData.auditLogs.map(log => `
                   <tr>
                     <td class="mono-cell"><strong>${log.id}</strong></td>
-                    <td class="mono-cell" style="font-size:11px;">${log.timestamp}</td>
+                    <td class="mono-cell" style="font-size:11px;">${window.formatIndianDateTime ? window.formatIndianDateTime(log.timestamp) : log.timestamp}</td>
                     <td style="font-weight:600;">${log.actor}</td>
                     <td><span class="badge badge-open">${log.action}</span></td>
                     <td class="mono-cell">${log.evidenceRef}</td>
